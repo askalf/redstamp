@@ -44,7 +44,7 @@ jobs:
       id-token: write # keyless Sigstore signing (attest-build-provenance)
       attestations: write # persist the attestation in GitHub's store
     steps:
-      - uses: askalf/ci/actions/checkout-with-retry@bcdc436b1fc721120edfa62c8df24aca7c465206 # main 2026-11-29, askalf/ci#258
+      - uses: askalf/ci/actions/checkout-with-retry@f2a385e3dd4e0a2162d40ad6e55b4c0a2209bbfd # main 2026-11-29, askalf/ci#263
         with:
           fetch-depth: 0
           persist-credentials: false # tag push below supplies the token explicitly
