@@ -4,5 +4,9 @@
   "description": "Fuzz-only dependency manifest for ClusterFuzzLite. Jazzer.js is hash-pinned via the committed lockfile (`npm ci` verifies integrity — Scorecard Pinned-Dependencies) and is never added to the project's own package.json or the published tarball.",
   "dependencies": {
     "@jazzer.js/core": "4.0.0"
+  },
+  "//overrides": "tar: cmake-js, under @jazzer.js/fuzzer, still declares tar ^7.5.6, and tar from 7.5.22 to before 8.0.0 has GHSA-25mm-r35j-6hgm (UnpackSync never finishes a sync extraction after a failing entry). Jazzer.js ships its native addon prebuilt and runs no install script, so cmake-js, and tar with it, is installed but never run; the override moves tar to the fixed release. Drop it once cmake-js accepts tar 8.",
+  "overrides": {
+    "tar": "^8.0.0"
   }
 }
