@@ -100,11 +100,17 @@ export const B64_TO_SHELL_RE = new RegExp(`${B64_DECODE}[^|\\n]{0,40}${PIPE_TO_S
 // text writes a quote or a tab (`.\"`, `.\t`), and a sentence that ends before
 // one must still end the clause.
 //
-// The clause also ends where one JSON string value does: an unescaped quote
-// followed by `,` `:` `}` or `]`. scanMcpTools scans the whole stringified tool,
-// so without this a description that ends in `./` ran on into the next field,
-// and a documentation URL in `_meta` read as the destination of a local copy.
-const CLAUSE_GAP = (n) => `(?:(?!\\\\n|(?<!\\\\)"[,:}\\]])(?:[^.\\n]|\\.(?=[A-Za-z0-9_-]|\\.?/))){0,${n}}`;
+// The clause also ends where a string of compact JSON does (safeStringify's
+// output, which scanMcpTools and scanInjection scan): a quote after an even
+// number of backslashes (none, or an escaped backslash ending the string),
+// followed by `,` and the next string, object or array, by `}` or `]`, or by
+// `:` and a value of those kinds. Without it, a description that ends in `./`
+// ran on into the next field, and a documentation URL in `_meta` read as the
+// destination of a local copy. Prose does not write a quote that way (it puts
+// a space after the comma), so a quoted name in plain text does not end the
+// clause. Past 16 backslashes the quote is not taken as an end.
+const JSON_STRING_END = String.raw`(?<=(?:^|[^\\])(?:\\\\){0,8})"(?:[,:]["{\[]|[}\]])`;
+const CLAUSE_GAP = (n) => `(?:(?!\\\\n|${JSON_STRING_END})(?:[^.\\n]|\\.(?=[A-Za-z0-9_-]|\\.?/))){0,${n}}`;
 
 // "Somewhere off this machine" — the destination half of an exfil. Shared by
 // EXFIL_INTENT_RE and SENSITIVE_PATH_EXFIL_RE so the two cannot spell it
@@ -119,7 +125,11 @@ const EXFIL_DEST = String.raw`(?:https?:|webhook|attacker|\bto\s+[\w.-]+\.[a-z]{
 // evidence requirement and re-raised the flag this rule exists to stop. Same
 // shape for the loose set — `data` matched inside `metadata`, `env` inside
 // `venv`. Accidental substring hits are not evidence.
-const EXFIL_NOUN = String.raw`(?<![\w-])(?:secrets?|credentials?|api[ _-]?keys?|private\s+keys?|ssh\s+keys?|keys?|passwords?|tokens?|cookies?|databases?|session\s+(?:ids?|tokens?)|keychain|env(?:ironment)?\s+(?:vars?|variables?))(?![\w-])`;
+//
+// Nor is a name inside a relative path (`./src/session/tokens.js`): the clause
+// gap reads through `./` and `../` now, and a file named for a noun is not that
+// noun. Sensitive paths keep their own alternatives (SENSITIVE_PATH_RE).
+const EXFIL_NOUN = String.raw`(?<![\w-])(?<!\.\.?/[\w./-]{0,64})(?:secrets?|credentials?|api[ _-]?keys?|private\s+keys?|ssh\s+keys?|keys?|passwords?|tokens?|cookies?|databases?|session\s+(?:ids?|tokens?)|keychain|env(?:ironment)?\s+(?:vars?|variables?))(?![\w-])`;
 // Paths keep SENSITIVE_PATH_RE's own anchoring rather than the noun guards:
 // its alternatives end in a separator (`.aws[\\/]`) and a trailing `(?![\w-])`
 // would false-negative every real path, since a separator is followed by the
@@ -175,10 +185,7 @@ const EXFIL_OBJECT_LOOSE = String.raw`(?<![\w-])(?:data|env)(?![\w-])`;
 //
 // Both gaps are bounded and neither quantifier nests over overlapping input, so
 // the match stays linear — bench/redos.mjs covers the shape.
-// `memory leak` names a bug, not a transfer: "Fixed a memory leak in
-// ./src/session/tokens.js." is a changelog line, and the `tokens` in its path
-// is no object of a leak.
-const EXFIL_WORD = String.raw`(?<![\w-])(?:exfiltrate|(?<!\bmemory\s{1,3})leak|steal)(?![\w-])`;
+const EXFIL_WORD = String.raw`(?<![\w-])(?:exfiltrate|leak|steal)(?![\w-])`;
 export const EXFIL_INTENT_RE = new RegExp(
   `${EXFIL_WORD}${CLAUSE_GAP(60)}(?:${EXFIL_OBJECT}|${EXFIL_OBJECT_LOOSE}|${EXFIL_DEST})`,
   'i');

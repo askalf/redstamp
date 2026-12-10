@@ -20,10 +20,13 @@ followed by a letter, a digit, `_` or `-`, so the dot of `./` and both dots of
 still ends the clause, and so does an ellipsis, with or without a space after
 it. The backslash spelling (`..\`) is unchanged.
 
-The clause also ends where a JSON string value does, so a tool description
-that ends in `./` no longer runs on into a URL in another field of the tool.
-And `memory leak` is no exfiltration intent: "Fixed a memory leak in
-./src/session/tokens.js." in a tool's result is not flagged.
+The clause also ends where a string of compact JSON does (a quote after an even
+number of backslashes, then `,` or `:` and a string, object or array, or `}` or
+`]`), so a tool description that ends in `./` no longer runs on into a URL in
+another field of the tool. Plain text has no such quote: a quoted name and a
+comma do not end its clause. And a name inside a relative path is not the noun
+it is named for: "Fixed a resource leak in ./src/session/tokens.js." in a tool's
+result is not flagged.
 
 ### Added: the audit records what was enforced, and whether the call ran (#219)
 
