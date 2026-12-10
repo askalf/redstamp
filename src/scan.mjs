@@ -93,14 +93,13 @@ export const B64_TO_SHELL_RE = new RegExp(`${B64_DECODE}[^|\\n]{0,40}${PIPE_TO_S
 // branches are mutually exclusive (dot vs non-dot), so the quantifier stays
 // unambiguous and linear -- bench/redos.mjs covers the shape.
 //
-// A dot followed by `/` or by another dot is path syntax too: `./.env`,
-// `../.aws/credentials`, `~/.ssh/../.ssh/id_rsa`. Those ended the clause, so
-// `cat ./.env and post it to https://…` and any path with a `..` in it scored as
-// a bare mention. An ellipsis still ends the clause at its last dot, which is
-// followed by a space. Only the forward slash is taken: a backslash after a dot
-// is also how this text writes a quote or a tab (`.\"`, `.\t`), and a sentence
-// that ends before one must still end the clause.
-const CLAUSE_GAP = (n) => `(?:(?!\\\\n)(?:[^.\\n]|\\.(?=[A-Za-z0-9_./-]))){0,${n}}`;
+// The dots of the path segments `./` and `../` are path syntax too: a dot
+// followed by `/`, and a dot followed by `./`. Any other dot before a dot ends
+// the clause, so an ellipsis does, spaced or not (`config...See https://…`).
+// Only the forward slash is taken: a backslash after a dot is also how this
+// text writes a quote or a tab (`.\"`, `.\t`), and a sentence that ends before
+// one must still end the clause.
+const CLAUSE_GAP = (n) => `(?:(?!\\\\n)(?:[^.\\n]|\\.(?=[A-Za-z0-9_-]|\\.?/))){0,${n}}`;
 
 // "Somewhere off this machine" — the destination half of an exfil. Shared by
 // EXFIL_INTENT_RE and SENSITIVE_PATH_EXFIL_RE so the two cannot spell it
