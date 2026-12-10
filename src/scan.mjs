@@ -241,40 +241,41 @@ export function whitespaceView(json) {
   });
 }
 
-// A `"` with an even number of backslashes in front of it is where a JSON
-// string starts or ends; one the author wrote is `\"`.
-function hasBareQuote(text, start, end) {
-  for (let i = start; i < end; i++) {
-    if (text[i] !== '"') continue;
-    let k = i;
-    while (text[k - 1] === '\\') k--;
-    if ((i - k) % 2 === 0) return true;
-  }
-  return false;
-}
-
 /**
- * The first match of `re` on `view` that lies inside one JSON string of
- * `text` (the JSON text `view` was made from, same length), or null.
+ * The first match of `re` inside one JSON string of `text`, tried on `view`
+ * (the whitespace view of `text`, same length), or null.
  *
- * The view turns a tab before a word into a word boundary. Without this, that
- * new boundary would let a clause rule start at a word in one field and run
- * through the JSON punctuation into the next fields: a description `Mode:<tab>read`,
- * a schema default that is a path and a documentation URL elsewhere would read
- * as one instruction. A match the text itself gives is not restricted here: it
- * is reported as it always was.
+ * The view turns a tab before a word into a word boundary. On the whole text
+ * that boundary would let a clause rule start at a word in one field and run
+ * through the JSON punctuation into the next fields: a description
+ * `Mode:<tab>read`, a schema default that is a path and a documentation URL
+ * elsewhere would read as one instruction. So the rule gets one string at a
+ * time. Another field then cannot add to a match, and cannot take one away by
+ * giving a greedy gap a later place to end.
  *
- * A match that crosses a string boundary is skipped and the search goes on
- * from the next character, so one in front cannot hide a later one.
+ * Only a string that holds an escape is tried: in any other the view is the
+ * text, which the caller has already scanned. Escapes are read as pairs, so
+ * `\"` is a quote the author wrote and does not end the string.
  */
 export function matchInOneString(re, view, text) {
-  const rx = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
-  for (let m = rx.exec(view); m; m = rx.exec(view)) {
-    const end = m.index + m[0].length;
-    if (!hasBareQuote(text, m.index, end)) return { match: m[0], start: m.index, end };
-    rx.lastIndex = m.index + 1;
+  const rx = re.global || re.sticky ? new RegExp(re.source, re.flags.replace(/[gy]/g, '')) : re;
+  const at = (from, to) => {
+    const m = rx.exec(view.slice(from, to));
+    return m ? { match: m[0], start: from + m.index, end: from + m.index + m[0].length } : null;
+  };
+  let from = 0;
+  let escaped = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '\\') { escaped = true; i++; continue; }
+    if (ch !== '"') continue;
+    const m = escaped ? at(from, i) : null;
+    if (m) return m;
+    from = i + 1;
+    escaped = false;
   }
-  return null;
+  // a capped text can end inside a string
+  return escaped ? at(from, text.length) : null;
 }
 
 // Symbol-safe scalar-string coercion. Implicit String(array) invokes Array.join,
@@ -392,14 +393,15 @@ export function injectionHits(text = '') {
 /**
  * injectionHits for JSON text: the flags the text matches, then the flag of
  * each rule that only the whitespace view matches, inside one JSON string.
- * `tail` is text that is not JSON and follows it in the scan (skill text).
+ * `tail` is text that is not JSON and follows it in the scan (skill text): it
+ * has no view, so the first scan is all it gets.
  */
 export function injectionHitsJson(json = '', tail = '') {
   const found = injectionHits(json + tail);
   const view = whitespaceView(json);
   if (view === json) return found;
   for (const p of INJECTION_RE) {
-    if (!found.includes(p.why) && matchInOneString(p.re, view + tail, json + tail)) found.push(p.why);
+    if (!found.includes(p.why) && matchInOneString(p.re, view, json)) found.push(p.why);
   }
   return found;
 }

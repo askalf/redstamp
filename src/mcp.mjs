@@ -265,8 +265,8 @@ export function scanMcpTools(tools = []) {
     // Each rule is tried on the text and then on its whitespace view (same
     // length, so the offsets are the same): a tab, or another control character,
     // before or between a rule's words is an escape in this text and hid them.
-    // A match that only the view gives has to lie inside one JSON string, so the
-    // new word boundary cannot join a word in one field to a path in another.
+    // The view is tried one JSON string at a time, so the new word boundary
+    // cannot join a word in one field to a path in another.
     // The cited text is always sliced from `text`, the view the offsets index,
     // so `match` equals scanTextOf(tool).slice(start, end) for every hit, also
     // one that runs across the blanked name.
