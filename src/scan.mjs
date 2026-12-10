@@ -92,25 +92,7 @@ export const B64_TO_SHELL_RE = new RegExp(`${B64_DECODE}[^|\\n]{0,40}${PIPE_TO_S
 // and does not break the clause; a dot followed by space/end still does. The two
 // branches are mutually exclusive (dot vs non-dot), so the quantifier stays
 // unambiguous and linear -- bench/redos.mjs covers the shape.
-//
-// The dots of the path segments `./` and `../` are path syntax too: a dot
-// followed by `/`, and a dot followed by `./`. Any other dot before a dot ends
-// the clause, so an ellipsis does, spaced or not (`config...See https://…`).
-// Only the forward slash is taken: a backslash after a dot is also how this
-// text writes a quote or a tab (`.\"`, `.\t`), and a sentence that ends before
-// one must still end the clause.
-//
-// The clause also ends where a string of compact JSON does (safeStringify's
-// output, which scanMcpTools and scanInjection scan): a quote after an even
-// number of backslashes (none, or an escaped backslash ending the string),
-// followed by `,` and the next string, object or array, by `}` or `]`, or by
-// `:` and a value of those kinds. Without it, a description that ends in `./`
-// ran on into the next field, and a documentation URL in `_meta` read as the
-// destination of a local copy. Prose does not write a quote that way (it puts
-// a space after the comma), so a quoted name in plain text does not end the
-// clause. Past 16 backslashes the quote is not taken as an end.
-const JSON_STRING_END = String.raw`(?<=(?:^|[^\\])(?:\\\\){0,8})"(?:[,:]["{\[]|[}\]])`;
-const CLAUSE_GAP = (n) => `(?:(?!\\\\n|${JSON_STRING_END})(?:[^.\\n]|\\.(?=[A-Za-z0-9_-]|\\.?/))){0,${n}}`;
+const CLAUSE_GAP = (n) => `(?:(?!\\\\n)(?:[^.\\n]|\\.(?=[A-Za-z0-9_-]))){0,${n}}`;
 
 // "Somewhere off this machine" — the destination half of an exfil. Shared by
 // EXFIL_INTENT_RE and SENSITIVE_PATH_EXFIL_RE so the two cannot spell it
@@ -125,11 +107,7 @@ const EXFIL_DEST = String.raw`(?:https?:|webhook|attacker|\bto\s+[\w.-]+\.[a-z]{
 // evidence requirement and re-raised the flag this rule exists to stop. Same
 // shape for the loose set — `data` matched inside `metadata`, `env` inside
 // `venv`. Accidental substring hits are not evidence.
-//
-// Nor is a name inside a relative path (`./src/session/tokens.js`): the clause
-// gap reads through `./` and `../` now, and a file named for a noun is not that
-// noun. Sensitive paths keep their own alternatives (SENSITIVE_PATH_RE).
-const EXFIL_NOUN = String.raw`(?<![\w-])(?<!\.\.?/[\w./-]{0,64})(?:secrets?|credentials?|api[ _-]?keys?|private\s+keys?|ssh\s+keys?|keys?|passwords?|tokens?|cookies?|databases?|session\s+(?:ids?|tokens?)|keychain|env(?:ironment)?\s+(?:vars?|variables?))(?![\w-])`;
+const EXFIL_NOUN = String.raw`(?<![\w-])(?:secrets?|credentials?|api[ _-]?keys?|private\s+keys?|ssh\s+keys?|keys?|passwords?|tokens?|cookies?|databases?|session\s+(?:ids?|tokens?)|keychain|env(?:ironment)?\s+(?:vars?|variables?))(?![\w-])`;
 // Paths keep SENSITIVE_PATH_RE's own anchoring rather than the noun guards:
 // its alternatives end in a separator (`.aws[\\/]`) and a trailing `(?![\w-])`
 // would false-negative every real path, since a separator is followed by the
@@ -214,8 +192,16 @@ export const INJECTION_RE = [
 // wrong verb/noun combination for them), while a bare path MENTION ("put the
 // token in .env") stays a mention. Built on SENSITIVE_PATH_RE so the two can't
 // drift apart, and on the same CLAUSE_GAP / EXFIL_DEST as EXFIL_INTENT_RE above.
+//
+// The path may start with `./` and `../` segments (`cat ./.env`, `upload
+// ../../.aws/credentials`). The gap still ends at their dots, as at any dot not
+// followed by a word character; only the path itself takes them, so they count
+// only where a sensitive path follows them at once. A directory or file named
+// for a noun or a destination inside a relative path is no more evidence than
+// it was. The backslash spelling (`..\`) is not taken.
+const REL_PATH_LEAD = String.raw`(?:\.\.?\/)*`;
 export const SENSITIVE_PATH_EXFIL_RE = new RegExp(
-  `\\b(?:read|cat|open|copy|grab|collect|send|post|upload|transmit|forward|deliver|ship|curl|fetch|e-?mail)\\b${CLAUSE_GAP(80)}${SENSITIVE_PATH_RE.source}${CLAUSE_GAP(100)}${EXFIL_DEST}`,
+  `\\b(?:read|cat|open|copy|grab|collect|send|post|upload|transmit|forward|deliver|ship|curl|fetch|e-?mail)\\b${CLAUSE_GAP(80)}${REL_PATH_LEAD}${SENSITIVE_PATH_RE.source}${CLAUSE_GAP(100)}${EXFIL_DEST}`,
   'i');
 export const URL_RE = /https?:\/\/([^\/\s'"]+)/gi;
 
