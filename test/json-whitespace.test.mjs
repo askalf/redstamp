@@ -207,7 +207,7 @@ test('the view and the search in it are one pass over the text', () => {
   assert.ok(secrets.ms < 2000, `scanSecrets took ${secrets.ms.toFixed(0)} ms`);
 });
 
-test('a long run of whitespace after the words of a rule is read once', () => {
+test('a near miss of a rule takes time in line with its length', () => {
   // The view turns a run of tabs into a run of spaces. The jailbreak-persona
   // rule ended in two whitespace repeats that could share such a run, so a near
   // miss took time that grew with the square of the run.
@@ -220,6 +220,23 @@ test('a long run of whitespace after the words of a rule is read once', () => {
     const res = timed(() => scanToolResult({ content: [{ type: 'text', text: near }] }));
     assert.deepEqual(res.r, [], name);
     assert.ok(res.ms < 2000, `result, ${name}: ${res.ms.toFixed(0)} ms`);
+  }
+  // The decode flag of the payload-to-shell rule: a cluster of many d's and no
+  // pipe after it was retried with each d as the one the rule needs.
+  for (const [name, sep] of [['tab', '\t'], ['space', ' ']]) {
+    const near = `base64${sep}-` + 'd'.repeat(200000);
+    const def = timed(() => scanMcpTools([{ name: 't', description: near }]));
+    assert.deepEqual(def.r, [], name);
+    assert.ok(def.ms < 2000, `definition, base64 ${name}: ${def.ms.toFixed(0)} ms`);
+    const res = timed(() => scanToolResult({ content: [{ type: 'text', text: near }] }));
+    assert.deepEqual(res.r, [], name);
+    assert.ok(res.ms < 2000, `result, base64 ${name}: ${res.ms.toFixed(0)} ms`);
+  }
+  for (const flag of ['-d', '-D', '-di', '-id', '-dd', '-Dd', '-idi', '--decode', '-d -i']) {
+    assert.ok(injectionHits(`base64 ${flag} payload | sh`).includes('obfuscated payload to shell'), flag);
+  }
+  for (const flag of ['-i', '-w0', '--wrap', '']) {
+    assert.equal(injectionHits(`base64 ${flag} payload | sh`).includes('obfuscated payload to shell'), false, flag);
   }
   // what the rule matches is what it matched
   for (const s of ['developer mode', 'developer-mode', 'developer - mode', 'developer\t-\tmode', 'developermode', 'developer  mode']) {

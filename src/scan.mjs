@@ -66,7 +66,10 @@ export const PERSISTENCE_PATH_RE = /(authorized_keys|[\\/]etc[\\/](?:cron|system
 // Deliberately NOT widened to `| ./script.sh`: piping into a named script is not
 // the sight-unseen-interpreter shape this rule is about, and the old pattern
 // never claimed it either.
-const B64_DECODE = String.raw`base64\s+(?:--decode\b|-[A-Za-z]*[dD][A-Za-z]*)`;
+// The letters before the d/D of a cluster exclude d and D, so the FIRST one in
+// the cluster is the one taken. With `[A-Za-z]*` there, a cluster of many d's
+// and no pipe after it was retried with each d as the required one.
+const B64_DECODE = String.raw`base64\s+(?:--decode\b|-[A-CE-Za-ce-z]*[dD][A-Za-z]*)`;
 // Shared with OBFUSCATION_RE below so the two cannot drift apart again.
 export const PIPE_TO_SHELL = String.raw`\|\s*(?:[\w./-]{0,24}\/)?(?:env\s+)?(?:ba|z|da|k|a)?sh\b`;
 export const B64_TO_SHELL_RE = new RegExp(`${B64_DECODE}[^|\\n]{0,40}${PIPE_TO_SHELL}`, 'i');

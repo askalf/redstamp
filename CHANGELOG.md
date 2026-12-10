@@ -34,7 +34,9 @@ index. Before, a hit that ran across the tool name cited spaces in its place.
 The jailbreak-persona rule no longer takes time that grows with the square of
 a run of whitespace. `you are now developer`, then a long run of spaces and no
 `mode`, made its two trailing whitespace repeats split the run in every
-possible way. The rule matches what it matched.
+possible way. The same holds for the payload-to-shell rule and `base64 -`
+followed by a long cluster of `d`: each `d` was tried as the decode flag. Both
+rules match what they matched.
 
 ### Fixed: the one-line installers check provenance before installing
 
