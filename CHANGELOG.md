@@ -20,6 +20,11 @@ followed by a letter, a digit, `_` or `-`, so the dot of `./` and both dots of
 still ends the clause, and so does an ellipsis, with or without a space after
 it. The backslash spelling (`..\`) is unchanged.
 
+The clause also ends where a JSON string value does, so a tool description
+that ends in `./` no longer runs on into a URL in another field of the tool.
+And `memory leak` is no exfiltration intent: "Fixed a memory leak in
+./src/session/tokens.js." in a tool's result is not flagged.
+
 ### Added: the audit records what was enforced, and whether the call ran (#219)
 
 An `approve` record did not say what happened next: `redstamp-mcp` refuses it

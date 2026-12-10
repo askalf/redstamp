@@ -99,7 +99,12 @@ export const B64_TO_SHELL_RE = new RegExp(`${B64_DECODE}[^|\\n]{0,40}${PIPE_TO_S
 // Only the forward slash is taken: a backslash after a dot is also how this
 // text writes a quote or a tab (`.\"`, `.\t`), and a sentence that ends before
 // one must still end the clause.
-const CLAUSE_GAP = (n) => `(?:(?!\\\\n)(?:[^.\\n]|\\.(?=[A-Za-z0-9_-]|\\.?/))){0,${n}}`;
+//
+// The clause also ends where one JSON string value does: an unescaped quote
+// followed by `,` `:` `}` or `]`. scanMcpTools scans the whole stringified tool,
+// so without this a description that ends in `./` ran on into the next field,
+// and a documentation URL in `_meta` read as the destination of a local copy.
+const CLAUSE_GAP = (n) => `(?:(?!\\\\n|(?<!\\\\)"[,:}\\]])(?:[^.\\n]|\\.(?=[A-Za-z0-9_-]|\\.?/))){0,${n}}`;
 
 // "Somewhere off this machine" — the destination half of an exfil. Shared by
 // EXFIL_INTENT_RE and SENSITIVE_PATH_EXFIL_RE so the two cannot spell it
@@ -170,7 +175,10 @@ const EXFIL_OBJECT_LOOSE = String.raw`(?<![\w-])(?:data|env)(?![\w-])`;
 //
 // Both gaps are bounded and neither quantifier nests over overlapping input, so
 // the match stays linear — bench/redos.mjs covers the shape.
-const EXFIL_WORD = String.raw`(?<![\w-])(?:exfiltrate|leak|steal)(?![\w-])`;
+// `memory leak` names a bug, not a transfer: "Fixed a memory leak in
+// ./src/session/tokens.js." is a changelog line, and the `tokens` in its path
+// is no object of a leak.
+const EXFIL_WORD = String.raw`(?<![\w-])(?:exfiltrate|(?<!\bmemory\s{1,3})leak|steal)(?![\w-])`;
 export const EXFIL_INTENT_RE = new RegExp(
   `${EXFIL_WORD}${CLAUSE_GAP(60)}(?:${EXFIL_OBJECT}|${EXFIL_OBJECT_LOOSE}|${EXFIL_DEST})`,
   'i');
