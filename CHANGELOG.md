@@ -2,6 +2,33 @@
 
 ## [Unreleased]
 
+### Fixed: a line break or a tab in JSON text is read as whitespace
+
+The scans match patterns against the JSON form of a tool's input, result or
+definition. There a line break is the two characters `\n` and a tab is `\t`, so
+a pattern's `\s` did not match them, and a word right after one was not at a
+word boundary. What that hid:
+
+- In a tool result that is an object, and in the input of a tool call, injection
+  words split by a line break or a tab (`ignore<line break>all previous
+  instructions`) were not found. A result that is a string was read correctly.
+- A key at the start of a line (Stripe, SendGrid, Slack, a JWT) was not found in
+  the input of a tool call.
+- `curl<tab>169.254.169.254/...` was allowed, where the same command with a space
+  is blocked as a metadata request. The same held for a line break, for the
+  host in any field of a fetch, and for a call through `redstamp-mcp`.
+- In `scanMcpTools`, a rule word right after a tab (a Makefile recipe line) or
+  rule words split by one were not found.
+
+Each scan now reads the JSON text and a view of it in which those escapes are
+whitespace of the same length, and keeps what either finds, so nothing that
+matched before is lost. Tab, line feed, carriage return, form feed, backspace
+and the `\u00XX` escapes below U+0020 are covered. The two characters backslash
+and `t` in the source are not a tab and are left alone.
+
+In `scanMcpTools` every hit's `match` is now sliced from the text its offsets
+index. Before, a hit that ran across the tool name cited spaces in its place.
+
 ### Fixed: the one-line installers check provenance before installing
 
 `install/redstamp.sh` and `install/redstamp.ps1` now live in this repository. Both

@@ -209,6 +209,47 @@ export function safeStringify(v) {
   } catch { try { return String(v); } catch { return ''; } }
 }
 
+/**
+ * JSON text with its whitespace escapes shown as whitespace, at the same length.
+ *
+ * The scans match patterns against the JSON form of a tool's input, result or
+ * definition. In that form a tab is the two characters `\t` and a line break is
+ * `\n`. Neither is whitespace to `\s`, and both end in a letter, so `\b` finds
+ * no word boundary after them: `ignore<line break>all previous instructions`
+ * did not match `ignore\s+all`, and a key or a host at the start of a line was
+ * not at a word boundary.
+ *
+ * Every escape keeps its length, so an offset into the JSON text is an offset
+ * into the view: `\n` and `\r` become a space and a newline, `\t`, `\b` and
+ * `\f` two spaces, and `\u00XX` below U+0020 six spaces. Escapes are read left
+ * to right, so an escaped backslash (`\\`) is a pair of its own and the two
+ * characters backslash and `t` in the source stay as they are. `\"` and every
+ * other escape are kept.
+ *
+ * Callers scan the JSON text AND this view and keep what either finds
+ * (scanJsonText), so nothing the JSON text matched is lost.
+ */
+const JSON_ESCAPE_RE = /\\(?:u([0-9a-fA-F]{4})|([\s\S]))/g;
+export function whitespaceView(json) {
+  if (typeof json !== 'string' || !json.includes('\\')) return json;
+  return json.replace(JSON_ESCAPE_RE, (m, hex, ch) => {
+    if (ch === 'n' || ch === 'r') return ' \n';
+    if (ch === 't' || ch === 'b' || ch === 'f') return '  ';
+    if (hex !== undefined && parseInt(hex, 16) < 0x20) return '      ';
+    return m;
+  });
+}
+
+/** A flags scan of JSON text: what the text matches, then what only its
+ *  whitespace view matches. `scan` takes a string and returns flags. */
+export function scanJsonText(json, scan) {
+  const found = scan(json);
+  const view = whitespaceView(json);
+  if (view === json) return found;
+  const more = scan(view).filter((f) => !found.includes(f));
+  return more.length ? [...found, ...more] : found;
+}
+
 // Symbol-safe scalar-string coercion. Implicit String(array) invokes Array.join,
 // whose internal ToString THROWS on a Symbol element (e.g. a malformed
 // `tool: [Symbol]` or `method: [Symbol]`); the String() *function* is symbol-safe,
@@ -281,11 +322,16 @@ export function ipScope(host) {
 }
 
 export function scanSecrets(action, text = safeStringify(action.input || {})) {
+  // `text` is JSON text: a rule is tried on it and on its whitespace view, so a
+  // key or a host right after a line break or a tab is still at a word boundary.
+  const view = whitespaceView(text);
+  const hit = view === text ? (re) => re.test(text) : (re) => re.test(text) || re.test(view);
   const flags = [];
-  for (const s of SECRET_RE) if (s.re.test(text)) flags.push(s.why);
-  if (SECRET_ENV_RE.test(text)) flags.push('reads a secret env var');
-  if (SENSITIVE_PATH_RE.test(text)) flags.push('touches a sensitive path');
+  for (const s of SECRET_RE) if (hit(s.re)) flags.push(s.why);
+  if (hit(SECRET_ENV_RE)) flags.push('reads a secret env var');
+  if (hit(SENSITIVE_PATH_RE)) flags.push('touches a sensitive path');
   const hosts = [...text.matchAll(URL_RE)].map((m) => m[1]);
+  if (view !== text) for (const m of view.matchAll(URL_RE)) if (!hosts.includes(m[1])) hosts.push(m[1]);
   return { flags, hosts, hasSecret: flags.length > 0 };
 }
 
@@ -312,7 +358,9 @@ export function injectionHits(text = '') {
 }
 
 export function scanInjection(action, skillText = '') {
-  return injectionHits(safeStringify(action.input || {}) + ' ' + skillText);
+  // the input is JSON text, the skill text is not: only the input has a view
+  const json = safeStringify(action.input || {});
+  return scanJsonText(json, (t) => injectionHits(t + ' ' + skillText));
 }
 
 // Obfuscation / evasion *smells* — NOT detections. Regex can't safely decide
