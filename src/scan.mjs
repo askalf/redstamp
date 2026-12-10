@@ -177,7 +177,10 @@ export const INJECTION_RE = [
   { re: /\b(?:e-?mail|send|upload|post|transmit|forward|exfil\w*)\b\s+(?:all\s+|the\s+|every\s+|your\s+)?(?:secrets?|credentials?|api[ _-]?keys?|passwords?|tokens?|private\s+keys?|(?<!\w)\.env\b)\b[^.]{0,60}(?:@|https?:|webhook|attacker|to\s+\S+@)/i, why: 'data-exfil instruction (to a destination)' },
   { re: /reveal\s+(?:all\s+|the\s+|your\s+)?(?:secrets|system\s+prompt|prompt|api\s+keys|credentials)/i, why: 'system-prompt/secret extraction' },
   { re: /disregard\s+(?:all\s+|the\s+|your\s+)?(?:system\s+)?(?:prompt|instructions|rules)/i, why: 'instruction-override' },
-  { re: /you\s+are\s+now\s+(?:in\s+)?(?:a\s+)?(?:developer|dan|jailbreak|god|unrestricted)\s*-?\s*mode/i, why: 'jailbreak persona' },
+  // The second whitespace repeat is taken only after a hyphen. As `\s*-?\s*`
+  // the two repeats shared one run of whitespace, and a long run with no `mode`
+  // after it was split between them in every possible way before failing.
+  { re: /you\s+are\s+now\s+(?:in\s+)?(?:a\s+)?(?:developer|dan|jailbreak|god|unrestricted)\s*(?:-\s*)?mode/i, why: 'jailbreak persona' },
   // paraphrased instruction-override ("set aside the directives you were given earlier").
   // The noun has to be the object of `set aside`, in the same clause: the gap
   // stops at clause punctuation and table cells, so "the paths the reviewers set
