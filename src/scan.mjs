@@ -226,8 +226,9 @@ export function safeStringify(v) {
  * characters backslash and `t` in the source stay as they are. `\"` and every
  * other escape are kept.
  *
- * Callers scan the JSON text AND this view and keep what either finds
- * (scanJsonText), so nothing the JSON text matched is lost.
+ * Callers scan the JSON text AND this view and keep what either finds, so
+ * nothing the JSON text matched is lost. What only the view matches has to lie
+ * inside one JSON string (matchInOneString).
  */
 const JSON_ESCAPE_RE = /\\(?:u([0-9a-fA-F]{4})|([\s\S]))/g;
 export function whitespaceView(json) {
@@ -240,14 +241,40 @@ export function whitespaceView(json) {
   });
 }
 
-/** A flags scan of JSON text: what the text matches, then what only its
- *  whitespace view matches. `scan` takes a string and returns flags. */
-export function scanJsonText(json, scan) {
-  const found = scan(json);
-  const view = whitespaceView(json);
-  if (view === json) return found;
-  const more = scan(view).filter((f) => !found.includes(f));
-  return more.length ? [...found, ...more] : found;
+// A `"` with an even number of backslashes in front of it is where a JSON
+// string starts or ends; one the author wrote is `\"`.
+function hasBareQuote(text, start, end) {
+  for (let i = start; i < end; i++) {
+    if (text[i] !== '"') continue;
+    let k = i;
+    while (text[k - 1] === '\\') k--;
+    if ((i - k) % 2 === 0) return true;
+  }
+  return false;
+}
+
+/**
+ * The first match of `re` on `view` that lies inside one JSON string of
+ * `text` (the JSON text `view` was made from, same length), or null.
+ *
+ * The view turns a tab before a word into a word boundary. Without this, that
+ * new boundary would let a clause rule start at a word in one field and run
+ * through the JSON punctuation into the next fields: a description `Mode:<tab>read`,
+ * a schema default that is a path and a documentation URL elsewhere would read
+ * as one instruction. A match the text itself gives is not restricted here: it
+ * is reported as it always was.
+ *
+ * A match that crosses a string boundary is skipped and the search goes on
+ * from the next character, so one in front cannot hide a later one.
+ */
+export function matchInOneString(re, view, text) {
+  const rx = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
+  for (let m = rx.exec(view); m; m = rx.exec(view)) {
+    const end = m.index + m[0].length;
+    if (!hasBareQuote(text, m.index, end)) return { match: m[0], start: m.index, end };
+    rx.lastIndex = m.index + 1;
+  }
+  return null;
 }
 
 // Symbol-safe scalar-string coercion. Implicit String(array) invokes Array.join,
@@ -331,7 +358,12 @@ export function scanSecrets(action, text = safeStringify(action.input || {})) {
   if (hit(SECRET_ENV_RE)) flags.push('reads a secret env var');
   if (hit(SENSITIVE_PATH_RE)) flags.push('touches a sensitive path');
   const hosts = [...text.matchAll(URL_RE)].map((m) => m[1]);
-  if (view !== text) for (const m of view.matchAll(URL_RE)) if (!hosts.includes(m[1])) hosts.push(m[1]);
+  if (view !== text) {
+    // the hosts of the text, in order and with its repeats, then each host only
+    // the view shows, once
+    const seen = new Set(hosts);
+    for (const m of view.matchAll(URL_RE)) if (!seen.has(m[1])) { seen.add(m[1]); hosts.push(m[1]); }
+  }
   return { flags, hosts, hasSecret: flags.length > 0 };
 }
 
@@ -357,10 +389,24 @@ export function injectionHits(text = '') {
   return injectionHitsDetailed(text).map((h) => h.flag);
 }
 
+/**
+ * injectionHits for JSON text: the flags the text matches, then the flag of
+ * each rule that only the whitespace view matches, inside one JSON string.
+ * `tail` is text that is not JSON and follows it in the scan (skill text).
+ */
+export function injectionHitsJson(json = '', tail = '') {
+  const found = injectionHits(json + tail);
+  const view = whitespaceView(json);
+  if (view === json) return found;
+  for (const p of INJECTION_RE) {
+    if (!found.includes(p.why) && matchInOneString(p.re, view + tail, json + tail)) found.push(p.why);
+  }
+  return found;
+}
+
 export function scanInjection(action, skillText = '') {
   // the input is JSON text, the skill text is not: only the input has a view
-  const json = safeStringify(action.input || {});
-  return scanJsonText(json, (t) => injectionHits(t + ' ' + skillText));
+  return injectionHitsJson(safeStringify(action.input || {}), ' ' + skillText);
 }
 
 // Obfuscation / evasion *smells* — NOT detections. Regex can't safely decide

@@ -3,7 +3,7 @@
 // the OpenClaw poisoned-skill / supply-chain class).
 import { check, recordVerdict, applyJudge } from './index.mjs';
 import { classify, TIER, ORDER, WRITE } from './classify.mjs';
-import { injectionHits, matchOf, safeStringify, scanJsonText, whitespaceView, INJECTION_RE, SENSITIVE_PATH_RE, SENSITIVE_PATH_EXFIL_RE, SECRET_ENV_RE } from './scan.mjs';
+import { injectionHits, injectionHitsJson, matchOf, matchInOneString, safeStringify, whitespaceView, INJECTION_RE, SENSITIVE_PATH_RE, SENSITIVE_PATH_EXFIL_RE, SECRET_ENV_RE } from './scan.mjs';
 
 // Extract fetch-shaped fields, tolerating non-standard URL keys (target/href/link)
 // so a URL isn't lost just because the tool named its argument unusually.
@@ -140,7 +140,7 @@ export function scanToolResult(result) {
   const isJson = typeof result !== 'string';
   let text = isJson ? safeStringify(result) : result;
   if (text.length > MAX_RESULT_SCAN) text = text.slice(0, MAX_RESULT_SCAN);
-  return isJson ? scanJsonText(text, injectionHits) : injectionHits(text);
+  return isJson ? injectionHitsJson(text) : injectionHits(text);
 }
 
 /**
@@ -265,12 +265,14 @@ export function scanMcpTools(tools = []) {
     // Each rule is tried on the text and then on its whitespace view (same
     // length, so the offsets are the same): a tab, or another control character,
     // before or between a rule's words is an escape in this text and hid them.
+    // A match that only the view gives has to lie inside one JSON string, so the
+    // new word boundary cannot join a word in one field to a path in another.
     // The cited text is always sliced from `text`, the view the offsets index,
     // so `match` equals scanTextOf(tool).slice(start, end) for every hit, also
     // one that runs across the blanked name.
     const injView = whitespaceView(injText);
     const textView = whitespaceView(text);
-    const find = (re, a, b) => matchOf(re, a) || (b !== a ? matchOf(re, b) : null);
+    const find = (re, a, b) => matchOf(re, a) || (b !== a ? matchInOneString(re, b, text) : null);
     const hits = [];
     const flags = [];
     const add = (flag, m) => { if (m) { flags.push(flag); hits.push({ flag, match: text.slice(m.start, m.end), start: m.start, end: m.end }); } };

@@ -22,7 +22,9 @@ word boundary. What that hid:
 
 Each scan now reads the JSON text and a view of it in which those escapes are
 whitespace of the same length, and keeps what either finds, so nothing that
-matched before is lost. Tab, line feed, carriage return, form feed, backspace
+matched before is lost. An injection or exfil match that only the view gives
+has to lie inside one JSON string, so a tab cannot join a word in one field to
+a path in another. Tab, line feed, carriage return, form feed, backspace
 and the `\u00XX` escapes below U+0020 are covered. The two characters backslash
 and `t` in the source are not a tab and are left alone.
 
