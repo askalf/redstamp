@@ -20,16 +20,22 @@ word boundary. What that hid:
 - In `scanMcpTools`, a rule word right after a tab (a Makefile recipe line) or
   rule words split by one were not found.
 
-Each scan now reads the JSON text and a view of it in which those escapes are
-whitespace of the same length, and keeps what either finds, so nothing that
-matched before is lost. An injection or exfil match that only the view gives
-has to lie inside one JSON string, so a tab cannot join a word in one field to
-a path in another. Tab, line feed, carriage return, form feed, backspace
-and the `\u00XX` escapes below U+0020 are covered. The two characters backslash
-and `t` in the source are not a tab and are left alone.
+Each scan now reads the JSON text and a view of it in which each of those
+escapes is the one character it stands for, and a rule that matches either is
+a finding, so no rule that matched before is lost. A tab is one character in
+the view, as in the source, so a rule that counts characters (a gap of at most
+40, an optional single space) reads an object result as it reads a string
+result. An injection or exfil match that only the view gives has to lie inside
+one JSON string, so a tab cannot join a word in one field to a path in another.
+Such a string is read as the author wrote it: its quotes and backslashes are
+one character each as well.
+Tab, line feed, carriage return, form feed, backspace and the `\u00XX` escapes
+below U+0020 are covered. The two characters backslash and `t` in the source
+are not a tab and are left alone.
 
 In `scanMcpTools` every hit's `match` is now sliced from the text its offsets
-index. Before, a hit that ran across the tool name cited spaces in its place.
+index, also for a match found in the view, which is mapped back to the text.
+Before, a hit that ran across the tool name cited spaces in its place.
 
 The jailbreak-persona rule no longer takes time that grows with the square of
 a run of whitespace. `you are now developer`, then a long run of spaces and no

@@ -216,7 +216,7 @@ export function safeStringify(v) {
 }
 
 /**
- * JSON text with its whitespace escapes shown as whitespace, at the same length.
+ * JSON text with its whitespace escapes shown as the characters they stand for.
  *
  * The scans match patterns against the JSON form of a tool's input, result or
  * definition. In that form a tab is the two characters `\t` and a line break is
@@ -225,31 +225,88 @@ export function safeStringify(v) {
  * did not match `ignore\s+all`, and a key or a host at the start of a line was
  * not at a word boundary.
  *
- * Every escape keeps its length, so an offset into the JSON text is an offset
- * into the view: `\n` and `\r` become a space and a newline, `\t`, `\b` and
- * `\f` two spaces, and `\u00XX` below U+0020 six spaces. Escapes are read left
- * to right, so an escaped backslash (`\\`) is a pair of its own and the two
- * characters backslash and `t` in the source stay as they are. `\"` and every
- * other escape are kept.
+ * Each such escape becomes ONE character, as it is one character in the source:
+ * `\t`, `\n`, `\r` and `\f` the character itself, `\b` and any other `\u00XX`
+ * below U+0020 a space. A rule that counts characters (a gap of at most 40, an
+ * optional single `\s`) then counts a tab or a line break once, the same as it
+ * does in a result that is a plain string. Escapes are read left to right, so an
+ * escaped backslash (`\\`) is a pair of its own and the two characters
+ * backslash and `t` in the source stay as they are. `\"` and every other
+ * escape are kept.
  *
- * Callers scan the JSON text AND this view and keep what either finds, so
- * nothing the JSON text matched is lost. What only the view matches has to lie
- * inside one JSON string (matchInOneString).
+ * The view is shorter than the text, so an offset into it is not an offset
+ * into the text: matchInOneString maps a match back.
  */
 const JSON_ESCAPE_RE = /\\(?:u([0-9a-fA-F]{4})|([\s\S]))/g;
+// The one character an escape is shown as, or undefined when it is kept.
+// `whole` is for the view of one string on its own (stringViews): there `\"`
+// and `\\` are the quote and the backslash the author wrote.
+function shownAs(hex, ch, whole = false) {
+  if (hex !== undefined) {
+    const code = parseInt(hex, 16);
+    if (code >= 0x20) return undefined;
+    return code === 9 ? '\t' : code === 10 ? '\n' : code === 12 ? '\f' : code === 13 ? '\r' : ' ';
+  }
+  if (whole && (ch === '"' || ch === '\\')) return ch;
+  return ch === 't' ? '\t' : ch === 'n' ? '\n' : ch === 'r' ? '\r' : ch === 'f' ? '\f' : ch === 'b' ? ' ' : undefined;
+}
 export function whitespaceView(json) {
   if (typeof json !== 'string' || !json.includes('\\')) return json;
-  return json.replace(JSON_ESCAPE_RE, (m, hex, ch) => {
-    if (ch === 'n' || ch === 'r') return ' \n';
-    if (ch === 't' || ch === 'b' || ch === 'f') return '  ';
-    if (hex !== undefined && parseInt(hex, 16) < 0x20) return '      ';
-    return m;
-  });
+  return json.replace(JSON_ESCAPE_RE, (m, hex, ch) => shownAs(hex, ch) ?? m);
+}
+
+// Where offset `at` of a string's view (stringViews) lies in the string's JSON
+// text `span`. An offset just past a shown escape maps to just past the
+// escape; one at it, to its backslash.
+function textOffset(span, at) {
+  let grown = 0;                       // characters the view dropped so far
+  JSON_ESCAPE_RE.lastIndex = 0;
+  for (let m = JSON_ESCAPE_RE.exec(span); m; m = JSON_ESCAPE_RE.exec(span)) {
+    if (m.index - grown >= at) break;
+    if (shownAs(m[1], m[2], true) !== undefined) grown += m[0].length - 1;
+  }
+  JSON_ESCAPE_RE.lastIndex = 0;
+  return at + grown;
 }
 
 /**
- * The first match of `re` inside one JSON string of `text`, tried on `view`
- * (the whitespace view of `text`, same length), or null.
+ * The JSON strings of `text` that hold a whitespace escape, each as
+ * { from, span, view }: where the string's content starts in `text`, that
+ * content, and its view. Escapes are read as pairs, so `\"` is a quote the
+ * author wrote and does not end a string. A text that was cut can end inside
+ * one.
+ *
+ * The view of a string on its own also shows `\"` as a quote and `\\` as a
+ * backslash, one character each. It is then the string the author wrote, with
+ * a space for each control character that is not whitespace: what a result
+ * that is a plain string gives the rules. (In whitespaceView of a whole text
+ * those two stay escaped, or a quote inside a string would read as its end.)
+ */
+export function stringViews(text) {
+  const out = [];
+  const take = (from, to) => {
+    const span = text.slice(from, to);
+    if (whitespaceView(span) === span) return;
+    out.push({ from, span, view: span.replace(JSON_ESCAPE_RE, (m, hex, ch) => shownAs(hex, ch, true) ?? m) });
+  };
+  let from = 0;
+  let escaped = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '\\') { escaped = true; i++; continue; }
+    if (ch !== '"') continue;
+    if (escaped) take(from, i);
+    from = i + 1;
+    escaped = false;
+  }
+  if (escaped) take(from, text.length);
+  return out;
+}
+
+/**
+ * The first match of `re` in the whitespace view of one JSON string of `text`,
+ * as { match, start, end } with offsets into `text`, or null. `views` is
+ * stringViews(text), for a caller that tries many rules on one text.
  *
  * The view turns a tab before a word into a word boundary. On the whole text
  * that boundary would let a clause rule start at a word in one field and run
@@ -259,29 +316,19 @@ export function whitespaceView(json) {
  * time. Another field then cannot add to a match, and cannot take one away by
  * giving a greedy gap a later place to end.
  *
- * Only a string that holds an escape is tried: in any other the view is the
- * text, which the caller has already scanned. Escapes are read as pairs, so
- * `\"` is a quote the author wrote and does not end the string.
+ * Only a string that holds a whitespace escape is tried: any other is read as
+ * it always was, in the text.
  */
-export function matchInOneString(re, view, text) {
+export function matchInOneString(re, text, views = stringViews(text)) {
   const rx = re.global || re.sticky ? new RegExp(re.source, re.flags.replace(/[gy]/g, '')) : re;
-  const at = (from, to) => {
-    const m = rx.exec(view.slice(from, to));
-    return m ? { match: m[0], start: from + m.index, end: from + m.index + m[0].length } : null;
-  };
-  let from = 0;
-  let escaped = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (ch === '\\') { escaped = true; i++; continue; }
-    if (ch !== '"') continue;
-    const m = escaped ? at(from, i) : null;
-    if (m) return m;
-    from = i + 1;
-    escaped = false;
+  for (const { from, span, view } of views) {
+    const m = rx.exec(view);
+    if (!m) continue;
+    const start = from + textOffset(span, m.index);
+    const end = from + textOffset(span, m.index + m[0].length);
+    return { match: text.slice(start, end), start, end };
   }
-  // a capped text can end inside a string
-  return escaped ? at(from, text.length) : null;
+  return null;
 }
 
 // Symbol-safe scalar-string coercion. Implicit String(array) invokes Array.join,
@@ -367,7 +414,9 @@ export function scanSecrets(action, text = safeStringify(action.input || {})) {
   const hosts = [...text.matchAll(URL_RE)].map((m) => m[1]);
   if (view !== text) {
     // the hosts of the text, in order and with its repeats, then each host only
-    // the view shows, once
+    // the view shows, once. A host of the text that runs on into an escape
+    // (`example.com\t.example.net`) is kept: a URL parser drops a tab or a line
+    // break inside a URL, so the client connects to the joined name.
     const seen = new Set(hosts);
     for (const m of view.matchAll(URL_RE)) if (!seen.has(m[1])) { seen.add(m[1]); hosts.push(m[1]); }
   }
@@ -397,19 +446,19 @@ export function injectionHits(text = '') {
 }
 
 /**
- * injectionHits for JSON text: the flags the text matches, then the flag of
- * each rule that only the whitespace view matches, inside one JSON string.
+ * injectionHits for JSON text: one flag for each rule that matches the text,
+ * or the whitespace view of one of its strings, in the order of the rules.
  * `tail` is text that is not JSON and follows it in the scan (skill text): it
  * has no view, so the first scan is all it gets.
  */
 export function injectionHitsJson(json = '', tail = '') {
-  const found = injectionHits(json + tail);
-  const view = whitespaceView(json);
-  if (view === json) return found;
+  const text = json + tail;
+  const views = stringViews(json);
+  const out = [];
   for (const p of INJECTION_RE) {
-    if (!found.includes(p.why) && matchInOneString(p.re, view, json)) found.push(p.why);
+    if (matchOf(p.re, text) || (views.length && matchInOneString(p.re, json, views))) out.push(p.why);
   }
-  return found;
+  return out;
 }
 
 export function scanInjection(action, skillText = '') {

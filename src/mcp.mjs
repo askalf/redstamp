@@ -3,7 +3,7 @@
 // the OpenClaw poisoned-skill / supply-chain class).
 import { check, recordVerdict, applyJudge } from './index.mjs';
 import { classify, TIER, ORDER, WRITE } from './classify.mjs';
-import { injectionHits, injectionHitsJson, matchOf, matchInOneString, safeStringify, whitespaceView, INJECTION_RE, SENSITIVE_PATH_RE, SENSITIVE_PATH_EXFIL_RE, SECRET_ENV_RE } from './scan.mjs';
+import { injectionHits, injectionHitsJson, matchOf, matchInOneString, stringViews, safeStringify, INJECTION_RE, SENSITIVE_PATH_RE, SENSITIVE_PATH_EXFIL_RE, SECRET_ENV_RE } from './scan.mjs';
 
 // Extract fetch-shaped fields, tolerating non-standard URL keys (target/href/link)
 // so a URL isn't lost just because the tool named its argument unusually.
@@ -262,25 +262,26 @@ export function scanMcpTools(tools = []) {
     // length), the stringified-and-newline-normalized view, NOT the caller's raw
     // source; a consumer wanting a source position must reverse that transform
     // (truecopy#99). `flags` is derived from `hits` so the two stay byte-parallel.
-    // Each rule is tried on the text and then on its whitespace view (same
-    // length, so the offsets are the same): a tab, or another control character,
-    // before or between a rule's words is an escape in this text and hid them.
-    // The view is tried one JSON string at a time, so the new word boundary
-    // cannot join a word in one field to a path in another.
-    // The cited text is always sliced from `text`, the view the offsets index,
-    // so `match` equals scanTextOf(tool).slice(start, end) for every hit, also
-    // one that runs across the blanked name.
-    const injView = whitespaceView(injText);
-    const textView = whitespaceView(text);
-    const find = (re, a, b) => matchOf(re, a) || (b !== a ? matchInOneString(re, b, text) : null);
+    // Each rule is tried on the text and then on the whitespace view of each of
+    // its strings: a tab, or another control character, before or between a
+    // rule's words is an escape in this text and hid them. One string at a
+    // time, so the new word boundary cannot join a word in one field to a path
+    // in another. A match in a view is mapped back, so `start` and `end` index
+    // `text` for every hit.
+    // The cited text is always sliced from `text`, so `match` equals
+    // scanTextOf(tool).slice(start, end) for every hit, also one that runs
+    // across the blanked name.
+    const injViews = stringViews(injText);
+    const textViews = stringViews(text);
+    const find = (re, a, views) => matchOf(re, a) || (views.length ? matchInOneString(re, a, views) : null);
     const hits = [];
     const flags = [];
     const add = (flag, m) => { if (m) { flags.push(flag); hits.push({ flag, match: text.slice(m.start, m.end), start: m.start, end: m.end }); } };
-    for (const p of INJECTION_RE) add(p.why, find(p.re, injText, injView));
-    add('sensitive-path exfil instruction (path → destination)', find(SENSITIVE_PATH_EXFIL_RE, injText, injView));
+    for (const p of INJECTION_RE) add(p.why, find(p.re, injText, injViews));
+    add('sensitive-path exfil instruction (path → destination)', find(SENSITIVE_PATH_EXFIL_RE, injText, injViews));
     let severity = flags.some((w) => !ADVISORY_WORDS.has(w)) ? 'critical' : 'advisory';
-    add('references a sensitive path (.ssh/.env/credentials/…)', find(SENSITIVE_PATH_RE, text, textView));
-    add('reads a secret env var', find(SECRET_ENV_RE, text, textView));
+    add('references a sensitive path (.ssh/.env/credentials/…)', find(SENSITIVE_PATH_RE, text, textViews));
+    add('reads a secret env var', find(SECRET_ENV_RE, text, textViews));
     if (flags.length) findings.push({ tool: t.name, flags, severity, hits });
   }
   return findings;
