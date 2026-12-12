@@ -2,14 +2,16 @@
 
 ## [Unreleased]
 
-### Fixed: a relative-path transfer needs a host after `https://`
+### Fixed: a relative-path transfer to a bare `https://` is a mention
 
 0.10.0's rule for a sensitive path written after `./` or `../` in a tool's
 definition stopped its destination check at `https://`, so a description that
-ended there (`Upload ./.env to https://`) was a critical transfer with no
-destination. The URL now needs a character after the `//` that is not
-whitespace, a quote, a backslash or a slash; without one the path stays a
-mention.
+ended there (`Upload ./.env to https://`) was a critical transfer. Now the `//`,
+with any more slashes or backslashes after it, must be followed by a character
+that is not whitespace or a quote. A bare scheme at the end of the text or
+before a space leaves the path a mention; `https:///host` still counts. Only
+that one character is checked, so a stop right after the scheme (`https://.`)
+still counts.
 
 ## [0.10.0] - 2026-12-12
 
