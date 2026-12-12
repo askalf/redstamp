@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-12
+
 ### Fixed: a line break or a tab in JSON text is read as whitespace
 
 The scans match patterns against the JSON form of a tool's input, result or
