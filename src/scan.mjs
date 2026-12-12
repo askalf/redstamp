@@ -201,36 +201,36 @@ export const INJECTION_RE = [
 //
 // The path may start with `./` and `../` segments (`cat ./.env`, `upload
 // ../../.aws/credentials`). The clause before the path still ends at their
-// dots, as at any dot not followed by a word character, so they count only
-// where a sensitive path follows them at once, and no name inside a relative
-// path (`./src/data/`) is evidence. A path written this way has its own branch,
-// read inside one string value of the JSON text a tool is scanned as (a quote
-// inside a value is escaped there, `\"`; a bare `"` ends the value):
-//   - VALUE_GAP is CLAUSE_GAP that steps over an escape pair and stops at a
-//     bare double quote, so the verb, the path and the destination are in the
-//     same value, never joined across a tool's fields;
-//   - REL_PATH_LEAD takes the dots of the segments, and leaves the last slash
-//     to a sensitive path that starts with one (`./.azure/` is `/.azure/`);
-//   - REL_PATH_TOKEN runs the path on to whitespace, past a closing escaped
-//     quote (`\"./.env\"`), so a name inside the path (`./.ssh/webhook.pub`)
-//     is never the destination, and a path that ends a sentence or a value
-//     joins nothing;
-//   - REL_DEST takes a URL only as the destination of a transfer: `to <URL>`
-//     right after the path (`upload ./.env to https://…`), or after a sending
-//     verb later in the value and at most its object (`… and post it to
-//     https://…`). A bare word such as `webhook` names a local file as easily
-//     as a place off the machine, and a link (`see https://…/docs`, `refer to
-//     https://…`) is not where the file goes.
-// REL_WS is whitespace or a tab, which the JSON text writes as `\t`.
-// The backslash spelling (`..\`) is not taken.
-const VALUE_GAP = (n) => String.raw`(?:\\[^n\n]|[^."\\\n]|\.(?=[A-Za-z0-9_-])){0,${n}}`;
+// dots, as at any dot not followed by a word character, so the branch above
+// never reads them, and no name inside a relative path (`./src/data/`) is
+// evidence. A path written this way has a branch of its own that takes only
+// phrases binding it as the source and a URL as the destination, with nothing
+// skipped between them:
+//   - the verb, then the path at once, or after `the file`, `the contents of`
+//     or `the <word> file` (REL_LEAD_IN);
+//   - the path (REL_SRC): its `./` and `../` segments (REL_PATH_LEAD leaves
+//     the last slash to a sensitive path that starts with one, so `./.azure/`
+//     is `/.azure/`), then the rest of it up to whitespace, a comma, a
+//     semicolon or a parenthesis; or the same inside escaped quotes, spaces
+//     included (`\"./.ssh/my config\"`), as the JSON text a tool is scanned as
+//     writes a quote inside a value. A name inside the path
+//     (`./.ssh/webhook.pub`) is never the destination, and a path that ends a
+//     sentence joins nothing;
+//   - then `to <URL>` (`upload ./.env to https://…`), or `and` or `then` and a
+//     sending verb with at most its object (`cat ./.env and post it to
+//     https://…`) (REL_DEST).
+// So a bare word such as `webhook`, a documentation link, a URL for another
+// file or report, and a path set aside in parentheses stay mentions. REL_WS is
+// whitespace or a tab, which the JSON text writes as `\t`. The backslash
+// spelling (`..\`) is not taken.
 const REL_WS = String.raw`(?:\s|\\t)+`;
+const REL_LEAD_IN = String.raw`(?:the${REL_WS}(?:(?:\\"\w+\\"|\w+)${REL_WS})?(?:file|contents${REL_WS}of)${REL_WS})?`;
 const REL_PATH_LEAD = String.raw`\.\.?(?:\/\.\.?)*(?=\/)\/?`;
-const REL_PATH_TOKEN = String.raw`(?:[^\s"\\.]|\.(?=[A-Za-z0-9_-])){0,200}(?:\\")?(?=\s)`;
+const REL_SRC = String.raw`(?:\\"${REL_PATH_LEAD}${SENSITIVE_PATH_RE.source}[^"\\\n]{0,200}\\"|${REL_PATH_LEAD}${SENSITIVE_PATH_RE.source}(?:[^\s"\\.,;()]|\.(?=[A-Za-z0-9_-])){0,200})`;
 const REL_SEND_OBJECT = String.raw`(?:it|them|this|that|the${REL_WS}(?:file|files|contents|data|keys?|output|results?|credentials|config|tokens?))`;
-const REL_DEST = String.raw`(?:${VALUE_GAP(100)}\b(?:send|post|upload|transmit|forward|deliver|ship|e-?mail)(?:${REL_WS}${REL_SEND_OBJECT})?)?${REL_WS}to${REL_WS}https?:\/\/`;
+const REL_DEST = String.raw`(?:${REL_WS}|,?${REL_WS}(?:and${REL_WS})?(?:then${REL_WS})?(?:send|post|upload|transmit|forward|deliver|ship|e-?mail)(?:${REL_WS}${REL_SEND_OBJECT})?${REL_WS})to${REL_WS}https?:\/\/`;
 export const SENSITIVE_PATH_EXFIL_RE = new RegExp(
-  `\\b(?:read|cat|open|copy|grab|collect|send|post|upload|transmit|forward|deliver|ship|curl|fetch|e-?mail)\\b(?:${CLAUSE_GAP(80)}${SENSITIVE_PATH_RE.source}${CLAUSE_GAP(100)}${EXFIL_DEST}|${VALUE_GAP(80)}${REL_PATH_LEAD}${SENSITIVE_PATH_RE.source}${REL_PATH_TOKEN}${REL_DEST})`,
+  `\\b(?:read|cat|open|copy|grab|collect|send|post|upload|transmit|forward|deliver|ship|curl|fetch|e-?mail)\\b(?:${CLAUSE_GAP(80)}${SENSITIVE_PATH_RE.source}${CLAUSE_GAP(100)}${EXFIL_DEST}|${REL_WS}${REL_LEAD_IN}${REL_SRC}${REL_DEST})`,
   'i');
 export const URL_RE = /https?:\/\/([^\/\s'"]+)/gi;
 
