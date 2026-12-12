@@ -19,8 +19,9 @@ const netArgs = (a) => ({ url: a.url || a.uri || a.endpoint || a.target || a.hre
 //   - the verb, at a word boundary or right after a tab, which the JSON text
 //     writes as `\t` (REL_VERB_START), and not right after `not`, `never`,
 //     `cannot` or a word ending in `n't` (REL_NOT_NEGATED: `Do not upload
-//     ./.env to https://…` is a warning; it looks back only once a verb is
-//     there), then the path at once, or after `the
+//     ./.env to https://…` is a warning; each word starts as the verb does, a
+//     tab before it included; it looks back only once a verb is there), then
+//     the path at once, or after `the
 //     file`, `the contents of` or `the <word> file` (REL_LEAD_IN);
 //   - the path (REL_SRC): its `./` and `../` segments (REL_PATH_LEAD), then
 //     up to 200 more characters of the operand, up to whitespace or a bracket
@@ -46,7 +47,7 @@ const netArgs = (a) => ({ url: a.url || a.uri || a.endpoint || a.target || a.hre
 const REL_WS = String.raw`(?:[ \t]|\\t)+`;
 const REL_LEAD_IN = String.raw`(?:the${REL_WS}(?:(?:\\"\w+\\"|\w+)${REL_WS})?(?:file|contents${REL_WS}of)${REL_WS})?`;
 const REL_VERB_START = String.raw`(?:\b|(?<=\\t))`;
-const REL_NOT_NEGATED = String.raw`(?<!(?:\bnot|\bnever|\bcannot|n['\u2019]t)${REL_WS})`;
+const REL_NOT_NEGATED = String.raw`(?<!(?:${REL_VERB_START}(?:not|never|cannot)|n['\u2019]t)${REL_WS})`;
 const REL_PATH_LEAD = String.raw`\.\.?(?:\/\.\.?)*(?=\/)`;
 const REL_QUOTED = String.raw`[^"\\\n\r\u2028\u2029]`;
 const REL_BARE = String.raw`(?:[^\s"\\.()[\]{}<>]|\.(?=[A-Za-z0-9_-]))`;
