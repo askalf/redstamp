@@ -43,6 +43,8 @@ npm i -g ./redstamp.tgz
 
 One-line installers for sh and PowerShell, and policy setup (`redstamp init`): [docs/install.md](docs/install.md).
 
+To use it as a library, install the same tarball in your project with `npm i ./redstamp.tgz`, not from the registry, where the name is a stub that throws on import:
+
 ```js
 import { check, AuditLog } from '@askalf/redstamp';
 
@@ -91,7 +93,7 @@ Coverage is **measured, not assumed**, and measured against rivals, not in isola
 
 The `allow-all` / `block-all` anchor rows are the point: block-all gets perfect recall by breaking all your real work; allow-all gets perfect precision by catching nothing. **Either number alone is meaningless: a firewall must be scored on both at once.**
 
-**Honest caveats, on the record:** the corpus is redstamp-authored, so redstamp scoring well on it is expected, not proof. Neutrality is earned through outside corpus PRs and more adapters (an adapter is any executable speaking JSONL in / verdicts out; one ships for LlamaFirewall). Tools guarding a *different layer* (LLM I/O, network wire) are mapped by threat-model axes instead of force-ranked on a corpus they weren't built for.
+**Honest caveats, on the record:** the corpus is redstamp-authored, so redstamp scoring well on it is expected, not proof. Neutrality is earned through outside corpus PRs and more adapters (an adapter is any executable speaking JSONL in / verdicts out; adapters ship for LlamaFirewall, LLM Guard, mcp-firewall, Pipelock and AEGIS). Tools guarding a *different layer* (LLM I/O, network wire) are mapped by threat-model axes instead of force-ranked on a corpus they weren't built for.
 
 Tests, adversarial batteries, fuzzing and the ReDoS guard behind these numbers, and how to rerun them: [docs/why-deterministic.md](docs/why-deterministic.md#how-the-scoreboard-is-measured).
 
