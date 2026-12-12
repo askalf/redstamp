@@ -65,14 +65,15 @@ segments. The clause itself is unchanged: it still ends at those dots, so they
 count only where a sensitive path follows them at once, and no name inside a
 relative path (`./src/data/`, `./webhook/`) becomes evidence. A path written
 this way counts only in a phrase that binds it as the source and a URL as the
-destination, with nothing skipped between them and no line break: the verb,
+destination, with nothing skipped between them and only spaces and tabs
+between the words: the verb,
 then the path (at once, or after `the file`, `the <word> file` or `the contents
 of`), then `to https://…`, or `and`, `then` or a comma and a sending verb with
 at most its object (`post it to https://…`).
 So a verb in one field does not join a path in another, and neither a name
 inside the path (`./.ssh/webhook.pub`), a word in a local output path, a
 documentation link, a URL for another file or report, nor a path set aside in
-parentheses counts. A quoted path counts, spaces included. A path that starts
+parentheses or brackets counts. A quoted path counts, spaces included. A path that starts
 with a slash (`/.azure/`) is found after `./` too. The backslash spelling
 (`..\`) is unchanged.
 

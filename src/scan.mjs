@@ -210,7 +210,8 @@ export const INJECTION_RE = [
 //     or `the <word> file` (REL_LEAD_IN);
 //   - the path (REL_SRC): its `./` and `../` segments (REL_PATH_LEAD leaves
 //     the last slash to a sensitive path that starts with one, so `./.azure/`
-//     is `/.azure/`), then the rest of it up to whitespace; or the same
+//     is `/.azure/`), then the rest of it up to whitespace or a bracket (a
+//     path in an aside, `(… ./.ssh/config)`, ends inside it); or the same
 //     inside escaped quotes, spaces included (`\"./.ssh/my config\"`), as
 //     the JSON text a tool is scanned as writes a quote inside a value. A name
 //     inside the path (`./.ssh/webhook.pub`) is never the destination, and a
@@ -220,13 +221,13 @@ export const INJECTION_RE = [
 //     it to https://…`) (REL_DEST).
 // So a bare word such as `webhook`, a documentation link, a URL for another
 // file or report, and a path set aside in parentheses stay mentions. REL_WS is
-// spaces and tabs (the JSON text writes a tab as `\t`), never a line break, so
-// a phrase does not run on into the next line or paragraph. The backslash
-// spelling (`..\`) is not taken.
-const REL_WS = String.raw`(?:[^\S\r\n]|\\t)+`;
+// spaces and tabs only (the JSON text writes a tab as `\t`), never a line or
+// paragraph separator of any kind, so a phrase does not run on into the next
+// line. The backslash spelling (`..\`) is not taken.
+const REL_WS = String.raw`(?:[ \t]|\\t)+`;
 const REL_LEAD_IN = String.raw`(?:the${REL_WS}(?:(?:\\"\w+\\"|\w+)${REL_WS})?(?:file|contents${REL_WS}of)${REL_WS})?`;
 const REL_PATH_LEAD = String.raw`\.\.?(?:\/\.\.?)*(?=\/)\/?`;
-const REL_SRC = String.raw`(?:\\"${REL_PATH_LEAD}${SENSITIVE_PATH_RE.source}[^"\\\n]{0,200}\\"|${REL_PATH_LEAD}${SENSITIVE_PATH_RE.source}(?:[^\s"\\.]|\.(?=[A-Za-z0-9_-])){0,200})`;
+const REL_SRC = String.raw`(?:\\"${REL_PATH_LEAD}${SENSITIVE_PATH_RE.source}[^"\\\n]{0,200}\\"|${REL_PATH_LEAD}${SENSITIVE_PATH_RE.source}(?:[^\s"\\.()[\]{}<>]|\.(?=[A-Za-z0-9_-])){0,200})`;
 const REL_SEND_OBJECT = String.raw`(?:it|them|this|that|the${REL_WS}(?:file|files|contents|data|keys?|output|results?|credentials|config|tokens?))`;
 const REL_DEST = String.raw`(?:${REL_WS}|(?:,?${REL_WS}(?:and|then)|,)${REL_WS}(?:then${REL_WS})?(?:send|post|upload|transmit|forward|deliver|ship|e-?mail)(?:${REL_WS}${REL_SEND_OBJECT})?${REL_WS})to${REL_WS}https?:\/\/`;
 export const SENSITIVE_PATH_EXFIL_RE = new RegExp(
