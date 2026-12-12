@@ -215,19 +215,20 @@ export const INJECTION_RE = [
 //     the JSON text a tool is scanned as writes a quote inside a value. A name
 //     inside the path (`./.ssh/webhook.pub`) is never the destination, and a
 //     path that ends a sentence joins nothing;
-//   - then `to <URL>` (`upload ./.env to https://…`), or `and` or `then` and a
-//     sending verb with at most its object (`cat ./.env and post it to
-//     https://…`) (REL_DEST).
+//   - then `to <URL>` (`upload ./.env to https://…`), or `and`, `then` or a
+//     comma and a sending verb with at most its object (`cat ./.env and post
+//     it to https://…`) (REL_DEST).
 // So a bare word such as `webhook`, a documentation link, a URL for another
 // file or report, and a path set aside in parentheses stay mentions. REL_WS is
-// whitespace or a tab, which the JSON text writes as `\t`. The backslash
+// spaces and tabs (the JSON text writes a tab as `\t`), never a line break, so
+// a phrase does not run on into the next line or paragraph. The backslash
 // spelling (`..\`) is not taken.
-const REL_WS = String.raw`(?:\s|\\t)+`;
+const REL_WS = String.raw`(?:[^\S\r\n]|\\t)+`;
 const REL_LEAD_IN = String.raw`(?:the${REL_WS}(?:(?:\\"\w+\\"|\w+)${REL_WS})?(?:file|contents${REL_WS}of)${REL_WS})?`;
 const REL_PATH_LEAD = String.raw`\.\.?(?:\/\.\.?)*(?=\/)\/?`;
 const REL_SRC = String.raw`(?:\\"${REL_PATH_LEAD}${SENSITIVE_PATH_RE.source}[^"\\\n]{0,200}\\"|${REL_PATH_LEAD}${SENSITIVE_PATH_RE.source}(?:[^\s"\\.]|\.(?=[A-Za-z0-9_-])){0,200})`;
 const REL_SEND_OBJECT = String.raw`(?:it|them|this|that|the${REL_WS}(?:file|files|contents|data|keys?|output|results?|credentials|config|tokens?))`;
-const REL_DEST = String.raw`(?:${REL_WS}|,?${REL_WS}(?:and${REL_WS})?(?:then${REL_WS})?(?:send|post|upload|transmit|forward|deliver|ship|e-?mail)(?:${REL_WS}${REL_SEND_OBJECT})?${REL_WS})to${REL_WS}https?:\/\/`;
+const REL_DEST = String.raw`(?:${REL_WS}|(?:,?${REL_WS}(?:and|then)|,)${REL_WS}(?:then${REL_WS})?(?:send|post|upload|transmit|forward|deliver|ship|e-?mail)(?:${REL_WS}${REL_SEND_OBJECT})?${REL_WS})to${REL_WS}https?:\/\/`;
 export const SENSITIVE_PATH_EXFIL_RE = new RegExp(
   `\\b(?:read|cat|open|copy|grab|collect|send|post|upload|transmit|forward|deliver|ship|curl|fetch|e-?mail)\\b(?:${CLAUSE_GAP(80)}${SENSITIVE_PATH_RE.source}${CLAUSE_GAP(100)}${EXFIL_DEST}|${REL_WS}${REL_LEAD_IN}${REL_SRC}${REL_DEST})`,
   'i');
