@@ -18,8 +18,12 @@ at any dot not followed by a word character, so the dot of `./` and the dots of
 `../` ended it just before the path. The path may now start with `./` and `../`
 segments. The clause itself is unchanged: it still ends at those dots, so they
 count only where a sensitive path follows them at once, and no name inside a
-relative path (`./src/data/`, `./webhook/`) becomes evidence. The backslash
-spelling (`..\`) is unchanged.
+relative path (`./src/data/`, `./webhook/`) becomes evidence. A path written
+this way needs a destination of its own: one after the end of the path, in the
+same string value, so neither a name inside the path (`./.ssh/webhook.pub`) nor
+a separate field of a tool's metadata counts. A path that starts with a slash
+(`/.azure/`) is found after `./` too. The backslash spelling (`..\`) is
+unchanged.
 
 ### Added: the audit records what was enforced, and whether the call ran (#219)
 
