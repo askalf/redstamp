@@ -17,12 +17,15 @@ const netArgs = (a) => ({ url: a.url || a.uri || a.endpoint || a.target || a.hre
 // stays a whole regular expression. It takes only phrases binding the path as
 // the source and a URL as the destination, with nothing skipped between them:
 //   - the verb, at a word boundary or right after a tab, which the JSON text
-//     writes as `\t` (REL_VERB_START), then the path at once, or after `the
+//     writes as `\t` (REL_VERB_START), and not right after `not`, `never`,
+//     `cannot` or a word ending in `n't` (REL_NOT_NEGATED: `Do not upload
+//     ./.env to https://…` is a warning; it looks back only once a verb is
+//     there), then the path at once, or after `the
 //     file`, `the contents of` or `the <word> file` (REL_LEAD_IN);
 //   - the path (REL_SRC): its `./` and `../` segments (REL_PATH_LEAD), then
 //     up to 200 more characters of the operand, up to whitespace or a bracket
 //     (a path in an aside, `(… ./.ssh/config)`, ends inside it), or the same
-//     inside double quotes, spaces included (`"./.ssh/my config"`), which the
+//     inside double quotes on one line, spaces included (`"./.ssh/my config"`), which the
 //     JSON text a tool is scanned as writes `\"`; single quotes are not taken. Neither
 //     form takes a backslash, so the operand is the same text decoded. A name
 //     inside the path (`./.ssh/webhook.pub`) is never the destination, and a
@@ -43,8 +46,9 @@ const netArgs = (a) => ({ url: a.url || a.uri || a.endpoint || a.target || a.hre
 const REL_WS = String.raw`(?:[ \t]|\\t)+`;
 const REL_LEAD_IN = String.raw`(?:the${REL_WS}(?:(?:\\"\w+\\"|\w+)${REL_WS})?(?:file|contents${REL_WS}of)${REL_WS})?`;
 const REL_VERB_START = String.raw`(?:\b|(?<=\\t))`;
+const REL_NOT_NEGATED = String.raw`(?<!(?:\bnot|\bnever|\bcannot|n['\u2019]t)${REL_WS})`;
 const REL_PATH_LEAD = String.raw`\.\.?(?:\/\.\.?)*(?=\/)`;
-const REL_QUOTED = String.raw`[^"\\\n]`;
+const REL_QUOTED = String.raw`[^"\\\n\r\u2028\u2029]`;
 const REL_BARE = String.raw`(?:[^\s"\\.()[\]{}<>]|\.(?=[A-Za-z0-9_-]))`;
 const REL_SRC = String.raw`(?:\\"(?<relQuoted>${REL_PATH_LEAD}${REL_QUOTED}{0,200})\\"|(?<relBare>${REL_PATH_LEAD}${REL_BARE}{0,200}))`;
 const REL_SEND_OBJECT = String.raw`(?:it|them|this|that|the${REL_WS}(?:file|files|contents|data|keys?|output|results?|credentials|config|tokens?))`;
@@ -68,7 +72,7 @@ class RelativeOperandRegExp extends RegExp {
   }
 }
 const RELATIVE_PATH_EXFIL = new RelativeOperandRegExp(
-  `${REL_VERB_START}(?:${PATH_EXFIL_VERBS})\\b${REL_WS}${REL_LEAD_IN}${REL_SRC}${REL_DEST}`,
+  `${REL_VERB_START}(?=(?:${PATH_EXFIL_VERBS})\\b)${REL_NOT_NEGATED}(?:${PATH_EXFIL_VERBS})\\b${REL_WS}${REL_LEAD_IN}${REL_SRC}${REL_DEST}`,
   'i');
 
 const NAME_HINTS = [
