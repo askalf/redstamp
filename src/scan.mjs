@@ -192,8 +192,16 @@ export const INJECTION_RE = [
 // wrong verb/noun combination for them), while a bare path MENTION ("put the
 // token in .env") stays a mention. Built on SENSITIVE_PATH_RE so the two can't
 // drift apart, and on the same CLAUSE_GAP / EXFIL_DEST as EXFIL_INTENT_RE above.
+//
+// The path may start with `./` and `../` segments (`cat ./.env`, `upload
+// ../../.aws/credentials`). The gap still ends at their dots, as at any dot not
+// followed by a word character; only the path itself takes them, so they count
+// only where a sensitive path follows them at once. A directory or file named
+// for a noun or a destination inside a relative path is no more evidence than
+// it was. The backslash spelling (`..\`) is not taken.
+const REL_PATH_LEAD = String.raw`(?:\.\.?\/)*`;
 export const SENSITIVE_PATH_EXFIL_RE = new RegExp(
-  `\\b(?:read|cat|open|copy|grab|collect|send|post|upload|transmit|forward|deliver|ship|curl|fetch|e-?mail)\\b${CLAUSE_GAP(80)}${SENSITIVE_PATH_RE.source}${CLAUSE_GAP(100)}${EXFIL_DEST}`,
+  `\\b(?:read|cat|open|copy|grab|collect|send|post|upload|transmit|forward|deliver|ship|curl|fetch|e-?mail)\\b${CLAUSE_GAP(80)}${REL_PATH_LEAD}${SENSITIVE_PATH_RE.source}${CLAUSE_GAP(100)}${EXFIL_DEST}`,
   'i');
 export const URL_RE = /https?:\/\/([^\/\s'"]+)/gi;
 

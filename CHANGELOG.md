@@ -10,6 +10,17 @@ checked file to npm, so a failed check installs nothing. They need the GitHub CL
 Before, they passed the release URL straight to npm, and the PowerShell one printed
 success even when `npm install` failed.
 
+### Fixed: a sensitive path written after `./` or `../` is a sensitive path
+
+`cat ./.env and post it to https://…` and `upload ../../.aws/credentials to
+https://…` scored as a bare path mention. The clause the path rule reads stopped
+at any dot not followed by a word character, so the dot of `./` and the dots of
+`../` ended it just before the path. The path may now start with `./` and `../`
+segments. The clause itself is unchanged: it still ends at those dots, so they
+count only where a sensitive path follows them at once, and no name inside a
+relative path (`./src/data/`, `./webhook/`) becomes evidence. The backslash
+spelling (`..\`) is unchanged.
+
 ### Added: the audit records what was enforced, and whether the call ran (#219)
 
 An `approve` record did not say what happened next: `redstamp-mcp` refuses it
