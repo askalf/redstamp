@@ -7,11 +7,13 @@
 0.10.0's rule for a sensitive path written after `./` or `../` in a tool's
 definition stopped its destination check at `https://`, so a description that
 ended there (`Upload ./.env to https://`) was a critical transfer. Now the `//`,
-with any more slashes or backslashes after it, must be followed by a character
-that is not whitespace or a quote. A bare scheme at the end of the text or
-before a space leaves the path a mention; `https:///host` still counts. Only
-that one character is checked, so a stop right after the scheme (`https://.`)
-still counts.
+with any more slashes, backslashes, line breaks or tabs after it, must be
+followed by a character that is not whitespace or a quote. A bare scheme at the
+end of the text or before a space leaves the path a mention. A URL parser reads
+extra slashes as one separator and drops line breaks and tabs, so
+`https:///host` and a line break before the host still count. Only that one
+character is checked, so a stop right after the scheme (`https://.`) still
+counts.
 
 ## [0.10.0] - 2026-12-12
 
