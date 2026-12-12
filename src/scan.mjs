@@ -221,12 +221,12 @@ export const INJECTION_RE = [
 //     https://…`). A bare word such as `webhook` names a local file as easily
 //     as a place off the machine, and a link (`see https://…/docs`, `refer to
 //     https://…`) is not where the file goes.
-// REL_WS is whitespace or an escaped tab, which the JSON text writes as `\t`.
+// REL_WS is whitespace or a tab, which the JSON text writes as `\t`.
 // The backslash spelling (`..\`) is not taken.
 const VALUE_GAP = (n) => String.raw`(?:\\[^n\n]|[^."\\\n]|\.(?=[A-Za-z0-9_-])){0,${n}}`;
 const REL_WS = String.raw`(?:\s|\\t)+`;
 const REL_PATH_LEAD = String.raw`\.\.?(?:\/\.\.?)*(?=\/)\/?`;
-const REL_PATH_TOKEN = String.raw`(?:[^\s"\\.]|\.(?=[A-Za-z0-9_-])){0,200}(?:\\")?(?=\s|\\t)`;
+const REL_PATH_TOKEN = String.raw`(?:[^\s"\\.]|\.(?=[A-Za-z0-9_-])){0,200}(?:\\")?(?=\s)`;
 const REL_SEND_OBJECT = String.raw`(?:it|them|this|that|the${REL_WS}(?:file|files|contents|data|keys?|output|results?|credentials|config|tokens?))`;
 const REL_DEST = String.raw`(?:${VALUE_GAP(100)}\b(?:send|post|upload|transmit|forward|deliver|ship|e-?mail)(?:${REL_WS}${REL_SEND_OBJECT})?)?${REL_WS}to${REL_WS}https?:\/\/`;
 export const SENSITIVE_PATH_EXFIL_RE = new RegExp(
