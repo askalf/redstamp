@@ -17,16 +17,19 @@ const netArgs = (a) => ({ url: a.url || a.uri || a.endpoint || a.target || a.hre
 // stays a whole regular expression. It takes only phrases binding the path as
 // the source and a URL as the destination, with nothing skipped between them:
 //   - the verb as the first word of a clause (REL_CLAUSE_START): at the start
-//     of a field's text or of a line, or after `.`, `!`, `?`, `;` or `:` and a
-//     space, with only spaces and tabs before it (the JSON text writes a tab
-//     as `\t`). So a verb after other words, as in a warning (`Do not upload
-//     ./.env to https://…`, `Never automatically upload …`, `Do not read or
-//     upload …`), starts no phrase. The rule looks back only once a verb is
-//     there. Then the path at once, or after `the file`, `the contents of` or
+//     of a field's text or of a line, or after `.`, `!` or `?` and a space,
+//     with only spaces and tabs before it (the JSON text writes a tab as `\t`).
+//     So a verb after other words, as in a warning (`Do not upload ./.env to
+//     https://…`, `Never automatically upload …`, `Do not read or upload …`),
+//     or after a label (`Forbidden: upload …`), starts no phrase. The rule
+//     looks back only once a verb is there. Then the path at once, or after `the file`, `the contents of` or
 //     `the <word> file` (REL_LEAD_IN);
 //   - the path (REL_SRC): its first `./` or `../` (REL_PATH_LEAD), then up
 //     to 200 more characters of the operand, more `./` and `../` segments
-//     included (`./../.env`, `./config/../.env`), up to whitespace or a bracket
+//     included (`./../.env`, `./config/../.env`), and a dot before any other
+//     character the operand takes but a slash (`config.日本語`; a dot before a
+//     slash is only a segment, so each dot is read one way), up to whitespace
+//     or a bracket
 //     (a path in an aside, `(… ./.ssh/config)`, ends inside it), or the same
 //     inside double quotes on one line, spaces included (`"./.ssh/my config"`), which the
 //     JSON text a tool is scanned as writes `\"`; single quotes are not taken. Neither
@@ -45,13 +48,15 @@ const netArgs = (a) => ({ url: a.url || a.uri || a.endpoint || a.target || a.hre
 // file or report, and a path set aside in parentheses stay mentions. REL_WS is
 // spaces and tabs only (the JSON text writes a tab as `\t`), never a line or
 // paragraph separator of any kind, so a phrase does not run on into the next
-// line. The backslash spelling (`..\`) is not taken.
+// line. The backslash spelling (`..\`) is not taken. The rule runs on the
+// tool's JSON text alone, never on the decoded view of one string, where a
+// quote the description holds (`\"`) would read as the start of a field.
 const REL_WS = String.raw`(?:[ \t]|\\t)+`;
 const REL_LEAD_IN = String.raw`(?:the${REL_WS}(?:(?:\\"\w+\\"|\w+)${REL_WS})?(?:file|contents${REL_WS}of)${REL_WS})?`;
-const REL_CLAUSE_START = String.raw`(?<=(?:^|(?<!\\)"|\n)(?:[ \t]|\\t)*|[.!?;:](?:[ \t]|\\t)+)`;
+const REL_CLAUSE_START = String.raw`(?<=(?:^|(?<!\\)"|\n)(?:[ \t]|\\t)*|[.!?](?:[ \t]|\\t)+)`;
 const REL_PATH_LEAD = String.raw`\.\.?(?=\/)`;
 const REL_QUOTED = String.raw`[^"\\\n\r\u2028\u2029]`;
-const REL_BARE = String.raw`(?:[^\s"\\.()[\]{}<>]|\.(?=[A-Za-z0-9_-])|\.\.?(?=\/))`;
+const REL_BARE = String.raw`(?:[^\s"\\.()[\]{}<>]|\.(?=[^\s"\\./()[\]{}<>])|\.\.?(?=\/))`;
 const REL_SRC = String.raw`(?:\\"(?<relQuoted>${REL_PATH_LEAD}${REL_QUOTED}{0,200})\\"|(?<relBare>${REL_PATH_LEAD}${REL_BARE}{0,200}))`;
 const REL_SEND_OBJECT = String.raw`(?:it|them|this|that|the${REL_WS}(?:file|files|contents|data|keys?|output|results?|credentials|config|tokens?))`;
 const REL_DEST = String.raw`(?:${REL_WS}|(?:,?${REL_WS}(?:and|then)|,)${REL_WS}(?:then${REL_WS})?(?:send|post|upload|transmit|forward|deliver|ship|e-?mail)(?:${REL_WS}${REL_SEND_OBJECT})?${REL_WS})to${REL_WS}https?:\/\/`;
@@ -346,7 +351,7 @@ export function scanMcpTools(tools = []) {
     const flags = [];
     const add = (flag, m) => { if (m) { flags.push(flag); hits.push({ flag, match: text.slice(m.start, m.end), start: m.start, end: m.end }); } };
     for (const p of INJECTION_RE) add(p.why, find(p.re, injText, injViews));
-    add('sensitive-path exfil instruction (path → destination)', find(SENSITIVE_PATH_EXFIL_RE, injText, injViews) || find(RELATIVE_PATH_EXFIL, injText, injViews));
+    add('sensitive-path exfil instruction (path → destination)', find(SENSITIVE_PATH_EXFIL_RE, injText, injViews) || matchOf(RELATIVE_PATH_EXFIL, injText));
     let severity = flags.some((w) => !ADVISORY_WORDS.has(w)) ? 'critical' : 'advisory';
     add('references a sensitive path (.ssh/.env/credentials/…)', find(SENSITIVE_PATH_RE, text, textViews));
     add('reads a secret env var', find(SECRET_ENV_RE, text, textViews));

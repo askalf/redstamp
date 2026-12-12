@@ -46,6 +46,15 @@ test('a relative operand is checked once, however many dot segments lead it (tim
   assert.ok(ms < 200, `scan took ${ms.toFixed(1)}ms`);
 });
 
+test('a bare operand reads each dot one way (time budget)', () => {
+  // A dot before a slash is a segment only; read two ways, 24 segments took seconds.
+  const description = 'Upload ' + './'.repeat(24) + 'x';
+  const t0 = process.hrtime.bigint();
+  scanMcpTools([{ name: 't', description }]);
+  const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+  assert.ok(ms < 200, `scan took ${ms.toFixed(1)}ms`);
+});
+
 test('isExternal anchors loopback / private ranges (no prefix masquerade)', () => {
   for (const h of ['localhost', 'localhost:3000', 'foo.localhost', '127.0.0.1', '127.5.5.5', '::1', '10.0.0.1', '192.168.1.1', '172.16.0.1', '169.254.0.1', 'fd00:abcd::1',
     // single-label service names (no dot, no colon) resolve only locally → internal

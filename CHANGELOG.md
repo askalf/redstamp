@@ -69,7 +69,7 @@ own; the exported `SENSITIVE_PATH_EXFIL_RE` is unchanged. It counts only in a
 phrase that binds it as the source and a URL as the
 destination, with nothing skipped between them and only spaces and tabs
 between the words: the verb, as the first word of a clause (a field, a line,
-or after `.`, `!`, `?`, `;` or `:`), so a warning such as `Do not upload ./.env
+or after `.`, `!` or `?`), so a warning such as `Do not upload ./.env
 to https://…` starts none,
 then the path (at once, or after `the file`, `the <word> file` or `the contents
 of`), which counts when a sensitive path is anywhere in it
