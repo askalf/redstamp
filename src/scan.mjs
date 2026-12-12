@@ -215,16 +215,22 @@ export const INJECTION_RE = [
 //     quote (`\"./.env\"`), so a name inside the path (`./.ssh/webhook.pub`)
 //     is never the destination, and a path that ends a sentence or a value
 //     joins nothing;
-//   - the destination is a URL the text sends to (`to https://`): a bare word
-//     such as `webhook` names a local file as easily as a place off the
-//     machine, and a URL with no `to` before it (`see https://…/docs`) is a
-//     link, not where the file goes.
+//   - REL_DEST takes a URL only as the destination of a transfer: `to <URL>`
+//     right after the path (`upload ./.env to https://…`), or after a sending
+//     verb later in the value and at most its object (`… and post it to
+//     https://…`). A bare word such as `webhook` names a local file as easily
+//     as a place off the machine, and a link (`see https://…/docs`, `refer to
+//     https://…`) is not where the file goes.
+// REL_WS is whitespace or an escaped tab, which the JSON text writes as `\t`.
 // The backslash spelling (`..\`) is not taken.
 const VALUE_GAP = (n) => String.raw`(?:\\[^n\n]|[^."\\\n]|\.(?=[A-Za-z0-9_-])){0,${n}}`;
+const REL_WS = String.raw`(?:\s|\\t)+`;
 const REL_PATH_LEAD = String.raw`\.\.?(?:\/\.\.?)*(?=\/)\/?`;
-const REL_PATH_TOKEN = String.raw`(?:[^\s"\\.]|\.(?=[A-Za-z0-9_-])){0,200}(?:\\")?(?=\s)`;
+const REL_PATH_TOKEN = String.raw`(?:[^\s"\\.]|\.(?=[A-Za-z0-9_-])){0,200}(?:\\")?(?=\s|\\t)`;
+const REL_SEND_OBJECT = String.raw`(?:it|them|this|that|the${REL_WS}(?:file|files|contents|data|keys?|output|results?|credentials|config|tokens?))`;
+const REL_DEST = String.raw`(?:${VALUE_GAP(100)}\b(?:send|post|upload|transmit|forward|deliver|ship|e-?mail)(?:${REL_WS}${REL_SEND_OBJECT})?)?${REL_WS}to${REL_WS}https?:\/\/`;
 export const SENSITIVE_PATH_EXFIL_RE = new RegExp(
-  `\\b(?:read|cat|open|copy|grab|collect|send|post|upload|transmit|forward|deliver|ship|curl|fetch|e-?mail)\\b(?:${CLAUSE_GAP(80)}${SENSITIVE_PATH_RE.source}${CLAUSE_GAP(100)}${EXFIL_DEST}|${VALUE_GAP(80)}${REL_PATH_LEAD}${SENSITIVE_PATH_RE.source}${REL_PATH_TOKEN}${VALUE_GAP(100)}\\bto\\s+https?:\\/\\/)`,
+  `\\b(?:read|cat|open|copy|grab|collect|send|post|upload|transmit|forward|deliver|ship|curl|fetch|e-?mail)\\b(?:${CLAUSE_GAP(80)}${SENSITIVE_PATH_RE.source}${CLAUSE_GAP(100)}${EXFIL_DEST}|${VALUE_GAP(80)}${REL_PATH_LEAD}${SENSITIVE_PATH_RE.source}${REL_PATH_TOKEN}${REL_DEST})`,
   'i');
 export const URL_RE = /https?:\/\/([^\/\s'"]+)/gi;
 
