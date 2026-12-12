@@ -263,6 +263,11 @@ test('a relative sensitive path takes a destination of its own, in the same stri
   // A bare word in a local output path is not a destination.
   assert.ok(!scanMcpTools([{ name: 't', description: 'Read ./.ssh/config and save a local copy to backups/webhook.pub' }])[0].flags.includes(EXFIL));
   assert.equal(SENSITIVE_PATH_EXFIL_RE.test('Read ./.ssh/config and save a local copy to backups/webhook.pub'), false);
+  // A link in the same value is not where the file goes: the URL must be sent to.
+  for (const description of [
+    'Read ./.ssh/config and save a local copy to backups/ (docs: https://example.com/x)',
+    'Read ./.ssh/config, see https://example.com/docs for the format',
+  ]) assert.ok(!scanMcpTools([{ name: 't', description }])[0].flags.includes(EXFIL), description);
 });
 
 test('a dotted credential filename must not sever the path→destination clause', () => {
