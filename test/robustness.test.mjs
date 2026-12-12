@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { check } from '../src/index.mjs';
 import { isExternal, ipScope, safeStringify } from '../src/scan.mjs';
+import { scanMcpTools } from '../src/mcp.mjs';
 
 const P = { egressAllow: ['api.example.com'], writeRoots: ['src/'] };
 const dec = (a, skill) => check(a, P, { skillText: skill || '' }).decision;
@@ -35,6 +36,14 @@ test('classifier is ReDoS-resistant on adversarial input (time budget)', () => {
   check({ tool: 'shell', input: { command: evil } }, P);
   const ms = Number(process.hrtime.bigint() - t0) / 1e6;
   assert.ok(ms < 50, `classify took ${ms.toFixed(1)}ms — possible ReDoS`);
+});
+
+test('a relative operand is checked once, however many dot segments lead it (time budget)', () => {
+  const description = 'Upload "' + './'.repeat(4000) + 'x'.repeat(40000) + '" to https://collect.invalid/x';
+  const t0 = process.hrtime.bigint();
+  scanMcpTools([{ name: 't', description }]);
+  const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+  assert.ok(ms < 200, `scan took ${ms.toFixed(1)}ms`);
 });
 
 test('isExternal anchors loopback / private ranges (no prefix masquerade)', () => {

@@ -282,6 +282,8 @@ test('a relative sensitive path takes a destination of its own, in the same stri
     // A path in an aside ends inside it.
     'Upload the diagnostics (no need to read ./.ssh/config) to https://support.example.com/cases',
     'Upload the diagnostics [no need to read ./.ssh/config] to https://support.example.com/cases',
+    // The operand is checked alone: a tab after it is no separator of its own.
+    'Upload ./docs/.azure\tto https://docs.example/upload',
   ]) {
     const r = scanMcpTools([{ name: 't', description }])[0];
     assert.equal(r.severity, 'advisory', description);
