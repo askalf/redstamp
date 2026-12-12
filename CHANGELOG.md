@@ -55,6 +55,31 @@ checked file to npm, so a failed check installs nothing. They need the GitHub CL
 Before, they passed the release URL straight to npm, and the PowerShell one printed
 success even when `npm install` failed.
 
+### Fixed: a sensitive path written after `./` or `../` is a sensitive path
+
+In a tool's definition, `cat ./.env and post it to https://…` and `upload
+../../.aws/credentials to https://…` scored as a bare path mention. The clause
+the path rule reads stops at any dot not followed by a word character, so the
+dot of `./` and the dots of `../` end it just before the path. That rule, the
+exported `SENSITIVE_PATH_EXFIL_RE`, is unchanged, and no name inside a relative
+path (`./src/data/`, `./webhook/`) becomes evidence for it. In `scanMcpTools`,
+a path written this way now counts in a rule of its own, only in a phrase that
+binds it as the source and a URL as the destination, with nothing skipped
+between them and only spaces and tabs between the words: the verb, as the first
+word of a field's text (a verb after other words, a label, a line break or a
+sentence stop starts none, so neither a warning such as `Do not upload ./.env
+to https://…` nor an example under one counts), then the path (at once, or after `the file`, `the <word> file` or `the contents
+of`), which counts when a sensitive path is anywhere in it
+(`./config/credentials.json`), then `to https://…`, or `and`, `then` or a comma and a sending verb with
+at most its object (`post it to https://…`).
+So a verb in one field does not join a path in another, and neither a name
+inside the path (`./.ssh/webhook.pub`), a word in a local output path, a
+documentation link, a URL for another file or report, nor a path set aside in
+parentheses or brackets counts. A path in double quotes on one line counts, spaces included;
+one in single quotes does not. A path that starts
+with a slash (`/.azure/`) is found after `./` too. The backslash spelling
+(`..\`) is unchanged.
+
 ### Added: the audit records what was enforced, and whether the call ran (#219)
 
 An `approve` record did not say what happened next: `redstamp-mcp` refuses it
