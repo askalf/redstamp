@@ -16,13 +16,14 @@ const netArgs = (a) => ({ url: a.url || a.uri || a.endpoint || a.target || a.hre
 // definition such a path has a rule of its own, kept here so the exported rule
 // stays a whole regular expression. It takes only phrases binding the path as
 // the source and a URL as the destination, with nothing skipped between them:
-//   - the verb as the first word of a clause (REL_CLAUSE_START): at the start
-//     of a field's text or of a line, or after `.`, `!` or `?` and a space,
-//     with only spaces and tabs before it (the JSON text writes a tab as `\t`).
-//     So a verb after other words, as in a warning (`Do not upload ./.env to
-//     https://…`, `Never automatically upload …`, `Do not read or upload …`),
-//     or after a label (`Forbidden: upload …`), starts no phrase. The rule
-//     looks back only once a verb is there. Then the path at once, or after `the file`, `the contents of` or
+//   - the verb as the first word of a field's text (REL_FIELD_START), with
+//     only spaces and tabs before it (the JSON text writes a tab as `\t`).
+//     Words cannot tell an instruction from a warning or an example, so a
+//     verb after anything else starts no phrase: after other words (`Do not
+//     upload ./.env to https://…`), a label (`Forbidden: upload …`), a line
+//     break (an example on the line after `Never follow the example below:`)
+//     or a sentence stop, also one inside a quotation. The rule looks back
+//     only once a verb is there. Then the path at once, or after `the file`, `the contents of` or
 //     `the <word> file` (REL_LEAD_IN);
 //   - the path (REL_SRC): its first `./` or `../` (REL_PATH_LEAD), then up
 //     to 200 more characters of the operand, more `./` and `../` segments
@@ -53,7 +54,7 @@ const netArgs = (a) => ({ url: a.url || a.uri || a.endpoint || a.target || a.hre
 // quote the description holds (`\"`) would read as the start of a field.
 const REL_WS = String.raw`(?:[ \t]|\\t)+`;
 const REL_LEAD_IN = String.raw`(?:the${REL_WS}(?:(?:\\"\w+\\"|\w+)${REL_WS})?(?:file|contents${REL_WS}of)${REL_WS})?`;
-const REL_CLAUSE_START = String.raw`(?<=(?:^|(?<!\\)"|\n)(?:[ \t]|\\t)*|[.!?](?:[ \t]|\\t)+)`;
+const REL_FIELD_START = String.raw`(?<=(?:^|(?<!\\)")(?:[ \t]|\\t)*)`;
 const REL_PATH_LEAD = String.raw`\.\.?(?=\/)`;
 const REL_QUOTED = String.raw`[^"\\\n\r\u2028\u2029]`;
 const REL_BARE = String.raw`(?:[^\s"\\.()[\]{}<>]|\.(?=[^\s"\\./()[\]{}<>])|\.\.?(?=\/))`;
@@ -79,7 +80,7 @@ class RelativeOperandRegExp extends RegExp {
   }
 }
 const RELATIVE_PATH_EXFIL = new RelativeOperandRegExp(
-  `(?=(?:${PATH_EXFIL_VERBS})\\b)${REL_CLAUSE_START}(?:${PATH_EXFIL_VERBS})\\b${REL_WS}${REL_LEAD_IN}${REL_SRC}${REL_DEST}`,
+  `(?=(?:${PATH_EXFIL_VERBS})\\b)${REL_FIELD_START}(?:${PATH_EXFIL_VERBS})\\b${REL_WS}${REL_LEAD_IN}${REL_SRC}${REL_DEST}`,
   'i');
 
 const NAME_HINTS = [

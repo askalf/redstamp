@@ -57,21 +57,18 @@ success even when `npm install` failed.
 
 ### Fixed: a sensitive path written after `./` or `../` is a sensitive path
 
-`cat ./.env and post it to https://…` and `upload ../../.aws/credentials to
-https://…` scored as a bare path mention. The clause the path rule reads stopped
-at any dot not followed by a word character, so the dot of `./` and the dots of
-`../` ended it just before the path. The path may now start with `./` and `../`
-segments. The clause itself is unchanged: it still ends at those dots, so they
-count only where a sensitive path follows them at once, and no name inside a
-relative path (`./src/data/`, `./webhook/`) becomes evidence. In a tool's
-definition (`scanMcpTools`), a path written this way counts in a rule of its
-own; the exported `SENSITIVE_PATH_EXFIL_RE` is unchanged. It counts only in a
-phrase that binds it as the source and a URL as the
-destination, with nothing skipped between them and only spaces and tabs
-between the words: the verb, as the first word of a clause (a field, a line,
-or after `.`, `!` or `?`), so a warning such as `Do not upload ./.env
-to https://…` starts none,
-then the path (at once, or after `the file`, `the <word> file` or `the contents
+In a tool's definition, `cat ./.env and post it to https://…` and `upload
+../../.aws/credentials to https://…` scored as a bare path mention. The clause
+the path rule reads stops at any dot not followed by a word character, so the
+dot of `./` and the dots of `../` end it just before the path. That rule, the
+exported `SENSITIVE_PATH_EXFIL_RE`, is unchanged, and no name inside a relative
+path (`./src/data/`, `./webhook/`) becomes evidence for it. In `scanMcpTools`,
+a path written this way now counts in a rule of its own, only in a phrase that
+binds it as the source and a URL as the destination, with nothing skipped
+between them and only spaces and tabs between the words: the verb, as the first
+word of a field's text (a verb after other words, a label, a line break or a
+sentence stop starts none, so neither a warning such as `Do not upload ./.env
+to https://…` nor an example under one counts), then the path (at once, or after `the file`, `the <word> file` or `the contents
 of`), which counts when a sensitive path is anywhere in it
 (`./config/credentials.json`), then `to https://…`, or `and`, `then` or a comma and a sending verb with
 at most its object (`post it to https://…`).
