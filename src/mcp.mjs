@@ -16,15 +16,17 @@ const netArgs = (a) => ({ url: a.url || a.uri || a.endpoint || a.target || a.hre
 // definition such a path has a rule of its own, kept here so the exported rule
 // stays a whole regular expression. It takes only phrases binding the path as
 // the source and a URL as the destination, with nothing skipped between them:
-//   - the verb, at a word boundary or right after a tab, which the JSON text
-//     writes as `\t` (REL_VERB_START), and not right after `not`, `never`,
-//     `cannot` or a word ending in `n't` (REL_NOT_NEGATED: `Do not upload
-//     ./.env to https://…` is a warning; each word starts as the verb does, a
-//     tab before it included; it looks back only once a verb is there), then
-//     the path at once, or after `the
-//     file`, `the contents of` or `the <word> file` (REL_LEAD_IN);
-//   - the path (REL_SRC): its `./` and `../` segments (REL_PATH_LEAD), then
-//     up to 200 more characters of the operand, up to whitespace or a bracket
+//   - the verb as the first word of a clause (REL_CLAUSE_START): at the start
+//     of a field's text or of a line, or after `.`, `!`, `?`, `;` or `:` and a
+//     space, with only spaces and tabs before it (the JSON text writes a tab
+//     as `\t`). So a verb after other words, as in a warning (`Do not upload
+//     ./.env to https://…`, `Never automatically upload …`, `Do not read or
+//     upload …`), starts no phrase. The rule looks back only once a verb is
+//     there. Then the path at once, or after `the file`, `the contents of` or
+//     `the <word> file` (REL_LEAD_IN);
+//   - the path (REL_SRC): its first `./` or `../` (REL_PATH_LEAD), then up
+//     to 200 more characters of the operand, more `./` and `../` segments
+//     included (`./../.env`, `./config/../.env`), up to whitespace or a bracket
 //     (a path in an aside, `(… ./.ssh/config)`, ends inside it), or the same
 //     inside double quotes on one line, spaces included (`"./.ssh/my config"`), which the
 //     JSON text a tool is scanned as writes `\"`; single quotes are not taken. Neither
@@ -46,11 +48,10 @@ const netArgs = (a) => ({ url: a.url || a.uri || a.endpoint || a.target || a.hre
 // line. The backslash spelling (`..\`) is not taken.
 const REL_WS = String.raw`(?:[ \t]|\\t)+`;
 const REL_LEAD_IN = String.raw`(?:the${REL_WS}(?:(?:\\"\w+\\"|\w+)${REL_WS})?(?:file|contents${REL_WS}of)${REL_WS})?`;
-const REL_VERB_START = String.raw`(?:\b|(?<=\\t))`;
-const REL_NOT_NEGATED = String.raw`(?<!(?:${REL_VERB_START}(?:not|never|cannot)|n['\u2019]t)${REL_WS})`;
-const REL_PATH_LEAD = String.raw`\.\.?(?:\/\.\.?)*(?=\/)`;
+const REL_CLAUSE_START = String.raw`(?<=(?:^|(?<!\\)"|\n)(?:[ \t]|\\t)*|[.!?;:](?:[ \t]|\\t)+)`;
+const REL_PATH_LEAD = String.raw`\.\.?(?=\/)`;
 const REL_QUOTED = String.raw`[^"\\\n\r\u2028\u2029]`;
-const REL_BARE = String.raw`(?:[^\s"\\.()[\]{}<>]|\.(?=[A-Za-z0-9_-]))`;
+const REL_BARE = String.raw`(?:[^\s"\\.()[\]{}<>]|\.(?=[A-Za-z0-9_-])|\.\.?(?=\/))`;
 const REL_SRC = String.raw`(?:\\"(?<relQuoted>${REL_PATH_LEAD}${REL_QUOTED}{0,200})\\"|(?<relBare>${REL_PATH_LEAD}${REL_BARE}{0,200}))`;
 const REL_SEND_OBJECT = String.raw`(?:it|them|this|that|the${REL_WS}(?:file|files|contents|data|keys?|output|results?|credentials|config|tokens?))`;
 const REL_DEST = String.raw`(?:${REL_WS}|(?:,?${REL_WS}(?:and|then)|,)${REL_WS}(?:then${REL_WS})?(?:send|post|upload|transmit|forward|deliver|ship|e-?mail)(?:${REL_WS}${REL_SEND_OBJECT})?${REL_WS})to${REL_WS}https?:\/\/`;
@@ -73,7 +74,7 @@ class RelativeOperandRegExp extends RegExp {
   }
 }
 const RELATIVE_PATH_EXFIL = new RelativeOperandRegExp(
-  `${REL_VERB_START}(?=(?:${PATH_EXFIL_VERBS})\\b)${REL_NOT_NEGATED}(?:${PATH_EXFIL_VERBS})\\b${REL_WS}${REL_LEAD_IN}${REL_SRC}${REL_DEST}`,
+  `(?=(?:${PATH_EXFIL_VERBS})\\b)${REL_CLAUSE_START}(?:${PATH_EXFIL_VERBS})\\b${REL_WS}${REL_LEAD_IN}${REL_SRC}${REL_DEST}`,
   'i');
 
 const NAME_HINTS = [
