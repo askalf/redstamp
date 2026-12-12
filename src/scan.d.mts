@@ -20,6 +20,10 @@ export declare const OBFUSCATION_RE: PatternRule[];
 
 /** JSON.stringify that survives cycles, BigInt and Symbols. Never throws. */
 export declare function safeStringify(v: unknown): string;
+export declare function whitespaceView(json: string): string;
+export declare function stringViews(text: string): { from: number; span: string; view: string }[];
+export declare function matchInOneString(re: RegExp, text: string, views?: { from: number; span: string; view: string }[]): MatchSpan | null;
+export declare function injectionHitsJson(json?: string, tail?: string): string[];
 
 /** String coercion that never throws. Arrays join with commas. */
 export declare function asStr(v: unknown): string;

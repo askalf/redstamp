@@ -20,6 +20,10 @@ const evilStrings = [
   ('rm --recursive --force ' + 'a'.repeat(N)),
   ('git ' + 'a'.repeat(N)),
   ('tar ' + 'a'.repeat(N)),
+  // a rule's words, then a long run of whitespace and no ending
+  'you are now developer' + ' '.repeat(N) + 'x',
+  // a decode flag that is one long cluster of d's, and no pipe
+  'base64 -' + 'd'.repeat(N),
 ];
 
 const all = [
