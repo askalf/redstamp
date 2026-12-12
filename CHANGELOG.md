@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Fixed: a relative-path transfer to a bare `https://` is a mention
+
+0.10.0's rule for a sensitive path written after `./` or `../` in a tool's
+definition stopped its destination check at `https://`, so a description that
+ended there (`Upload ./.env to https://`) was a critical transfer. Now a bare
+scheme leaves the path a mention: the `//`, with any more slashes, backslashes,
+line breaks or tabs after it, followed by the end of the text or a space.
+Anything else after it still counts, so a character a URL parser drops before
+the host (`https:///host`, a line break, U+FEFF) does not hide the destination,
+and a stop right after the scheme (`https://.`) counts too.
+
 ## [0.10.0] - 2026-12-12
 
 ### Fixed: a line break or a tab in JSON text is read as whitespace
