@@ -68,7 +68,8 @@ this way counts only in a phrase that binds it as the source and a URL as the
 destination, with nothing skipped between them and only spaces and tabs
 between the words: the verb,
 then the path (at once, or after `the file`, `the <word> file` or `the contents
-of`), then `to https://…`, or `and`, `then` or a comma and a sending verb with
+of`), which counts when a sensitive path is anywhere in it
+(`./config/credentials.json`), then `to https://…`, or `and`, `then` or a comma and a sending verb with
 at most its object (`post it to https://…`).
 So a verb in one field does not join a path in another, and neither a name
 inside the path (`./.ssh/webhook.pub`), a word in a local output path, a
