@@ -284,6 +284,7 @@ function textOffset(span, at) {
  */
 export function stringViews(text) {
   const out = [];
+  if (!text.includes('\\')) return out;   // every escape starts with one
   const take = (from, to) => {
     const span = text.slice(from, to);
     if (whitespaceView(span) === span) return;
@@ -414,13 +415,27 @@ export function scanSecrets(action, text = safeStringify(action.input || {})) {
   const hosts = [...text.matchAll(URL_RE)].map((m) => m[1]);
   if (view !== text) {
     // the hosts of the text, in order and with its repeats, then each host only
-    // the view shows, once. A host of the text that runs on into an escape
-    // (`example.com\t.example.net`) is kept: a URL parser drops a tab or a line
-    // break inside a URL, so the client connects to the joined name.
+    // the views of its strings show, once. A host of the text that runs on into
+    // an escape (`example.com\t.example.net`) is kept: a URL parser drops a tab
+    // or a line break inside a URL, so the client connects to the joined name.
+    // A string that is one URL is such a URL: its view adds the host the parser
+    // gives, never the part before the escape. In any other string a URL ends
+    // at the whitespace, as in prose.
     const seen = new Set(hosts);
-    for (const m of view.matchAll(URL_RE)) if (!seen.has(m[1])) { seen.add(m[1]); hosts.push(m[1]); }
+    const add = (h) => { if (!seen.has(h)) { seen.add(h); hosts.push(h); } };
+    for (const { view: v } of stringViews(text)) {
+      const parsed = oneUrlHost(v);
+      if (parsed !== null) add(parsed);
+      else for (const m of v.matchAll(URL_RE)) add(m[1]);
+    }
   }
   return { flags, hosts, hasSecret: flags.length > 0 };
+}
+
+// The host a client connects to for a string that is one http(s) URL, or null.
+function oneUrlHost(s) {
+  if (!/^https?:\/\//i.test(s)) return null;
+  try { return new URL(s).hostname || null; } catch { return null; }
 }
 
 // First match of a (non-global) regex plus its offset — the exact evidence a rule

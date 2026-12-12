@@ -225,10 +225,21 @@ test('a tool definition: a tab does not join a word in one field to a path in an
 test('the hosts of the text are kept, and the view adds the host before a tab', () => {
   const hostsOf = (input) => scanSecrets({ tool: 'fetch', input }).hosts;
   // a URL parser drops a tab inside a URL, so the name that runs across it is
-  // the one a client connects to: it stays in the list
-  assert.deepEqual(hostsOf({ url: 'https://api.example.com\t.example.net/x' }), ['api.example.com\\t.example.net', 'api.example.com']);
+  // the one a client connects to: it stays in the list, and a string that is
+  // one URL adds the parsed name, not the part before the tab
+  assert.deepEqual(hostsOf({ url: 'https://api.example.com\t.example.net/x' }), ['api.example.com\\t.example.net', 'api.example.com.example.net']);
+  // in prose a URL ends at the tab
+  assert.deepEqual(hostsOf({ note: 'see https://a.example.com\tthen' }), ['a.example.com\\tthen', 'a.example.com']);
   // repeats and order are those of the text
   assert.deepEqual(hostsOf({ a: 'https://a.example.com/1', b: 'https://b.example.com', c: 'https://a.example.com/2' }), ['a.example.com', 'b.example.com', 'a.example.com']);
+});
+
+test('an allowlisted fetch with a tab inside its host is not gated for the part before the tab', () => {
+  const policy = { egressAllow: ['example.com'] };
+  const plain = check({ tool: 'fetch', input: { url: 'https://api.staging.example.com/' } }, policy);
+  const tabbed = check({ tool: 'fetch', input: { url: 'https://api.staging\t.example.com/' } }, policy);
+  assert.equal(`${tabbed.decision}/${tabbed.tier}`, `${plain.decision}/${plain.tier}`);
+  assert.ok(!scanSecrets({ tool: 'fetch', input: { url: 'https://api.staging\t.example.com/' } }).hosts.includes('api.staging'));
 });
 
 test('a tool definition: every hit cites the scanned text at its offsets', () => {
@@ -278,7 +289,7 @@ test('the view and the search in it are one pass over the text', () => {
   assert.ok(scan.ms < 2000, `scanMcpTools took ${scan.ms.toFixed(0)} ms`);
   // many hosts that only the view shows, through scanSecrets on the whole input
   const urls = [];
-  for (let i = 0; i < 20000; i++) urls.push(`https://h${i}.example.com\t`);
+  for (let i = 0; i < 20000; i++) urls.push(`see https://h${i}.example.com\tnext`);
   const secrets = timed(() => scanSecrets({ tool: 'fetch', input: { urls } }));
   assert.equal(secrets.r.hosts.length, 40000);
   assert.ok(secrets.ms < 2000, `scanSecrets took ${secrets.ms.toFixed(0)} ms`);

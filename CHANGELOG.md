@@ -28,7 +28,10 @@ the view, as in the source, so a rule that counts characters (a gap of at most
 result. An injection or exfil match that only the view gives has to lie inside
 one JSON string, so a tab cannot join a word in one field to a path in another.
 Such a string is read as the author wrote it: its quotes and backslashes are
-one character each as well.
+one character each as well. (In `scanMcpTools` the text is the definition's
+JSON with each `\n`, `\r` and `\r\n` already turned into a line break, as
+before this change, so there a backslash the author wrote before an `n` reads
+as a line break too.)
 Tab, line feed, carriage return, form feed, backspace and the `\u00XX` escapes
 below U+0020 are covered. The two characters backslash and `t` in the source
 are not a tab and are left alone.
