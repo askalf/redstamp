@@ -19,10 +19,12 @@ at any dot not followed by a word character, so the dot of `./` and the dots of
 segments. The clause itself is unchanged: it still ends at those dots, so they
 count only where a sensitive path follows them at once, and no name inside a
 relative path (`./src/data/`, `./webhook/`) becomes evidence. A path written
-this way needs a destination of its own: one after the end of the path, in the
-same string value, so neither a name inside the path (`./.ssh/webhook.pub`) nor
-a separate field of a tool's metadata counts. A path that starts with a slash
-(`/.azure/`) is found after `./` too. The backslash spelling (`..\`) is
+this way is read inside one string value of a tool: the verb, the path and the
+destination must all be there, so a verb in the description does not join a
+path and a URL in another field. Its destination is a URL after the end of the
+path, so neither a name inside the path (`./.ssh/webhook.pub`) nor a word in a
+local output path counts. A quoted path counts. A path that starts with a
+slash (`/.azure/`) is found after `./` too. The backslash spelling (`..\`) is
 unchanged.
 
 ### Added: the audit records what was enforced, and whether the call ran (#219)

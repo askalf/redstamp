@@ -197,21 +197,26 @@ export const INJECTION_RE = [
 // ../../.aws/credentials`). The clause before the path still ends at their
 // dots, as at any dot not followed by a word character, so they count only
 // where a sensitive path follows them at once, and no name inside a relative
-// path (`./src/data/`) is evidence. A path written this way has its own branch:
+// path (`./src/data/`) is evidence. A path written this way has its own branch,
+// read inside one string value of the JSON text a tool is scanned as (a quote
+// inside a value is escaped there, `\"`; a bare `"` ends the value):
+//   - VALUE_GAP is CLAUSE_GAP that steps over an escape pair and stops at a
+//     bare double quote, so the verb, the path and the destination are in the
+//     same value, never joined across a tool's fields;
 //   - REL_PATH_LEAD takes the dots of the segments, and leaves the last slash
 //     to a sensitive path that starts with one (`./.azure/` is `/.azure/`);
-//   - REL_PATH_TOKEN runs the path on to whitespace, so a name inside it
-//     (`./.ssh/webhook.pub`) is never the destination, and a path that ends a
-//     sentence or a string value joins nothing;
-//   - STRING_GAP is CLAUSE_GAP that also stops at a double quote, so the
-//     destination is in the same string value: in MCP metadata a separate
-//     field (a documentation URL) is not read as one.
+//   - REL_PATH_TOKEN runs the path on to whitespace, past a closing escaped
+//     quote (`\"./.env\"`), so a name inside the path (`./.ssh/webhook.pub`)
+//     is never the destination, and a path that ends a sentence or a value
+//     joins nothing;
+//   - the destination is a URL: a bare word such as `webhook` names a local
+//     file as easily as a place off the machine.
 // The backslash spelling (`..\`) is not taken.
+const VALUE_GAP = (n) => String.raw`(?:\\[^n\n]|[^."\\\n]|\.(?=[A-Za-z0-9_-])){0,${n}}`;
 const REL_PATH_LEAD = String.raw`\.\.?(?:\/\.\.?)*(?=\/)\/?`;
-const REL_PATH_TOKEN = `(?:(?!\\\\n)(?:[^\\s".]|\\.(?=[A-Za-z0-9_-]))){0,200}(?=\\s)`;
-const STRING_GAP = (n) => `(?:(?!\\\\n)(?:[^."\\n]|\\.(?=[A-Za-z0-9_-]))){0,${n}}`;
+const REL_PATH_TOKEN = String.raw`(?:[^\s"\\.]|\.(?=[A-Za-z0-9_-])){0,200}(?:\\")?(?=\s)`;
 export const SENSITIVE_PATH_EXFIL_RE = new RegExp(
-  `\\b(?:read|cat|open|copy|grab|collect|send|post|upload|transmit|forward|deliver|ship|curl|fetch|e-?mail)\\b${CLAUSE_GAP(80)}(?:${SENSITIVE_PATH_RE.source}${CLAUSE_GAP(100)}|${REL_PATH_LEAD}${SENSITIVE_PATH_RE.source}${REL_PATH_TOKEN}${STRING_GAP(100)})${EXFIL_DEST}`,
+  `\\b(?:read|cat|open|copy|grab|collect|send|post|upload|transmit|forward|deliver|ship|curl|fetch|e-?mail)\\b(?:${CLAUSE_GAP(80)}${SENSITIVE_PATH_RE.source}${CLAUSE_GAP(100)}${EXFIL_DEST}|${VALUE_GAP(80)}${REL_PATH_LEAD}${SENSITIVE_PATH_RE.source}${REL_PATH_TOKEN}${VALUE_GAP(100)}https?:\\/\\/)`,
   'i');
 export const URL_RE = /https?:\/\/([^\/\s'"]+)/gi;
 
