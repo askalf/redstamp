@@ -37,7 +37,10 @@ const netArgs = (a) => ({ url: a.url || a.uri || a.endpoint || a.target || a.hre
 //     form takes a backslash, so the operand is the same text decoded. A name
 //     inside the path (`./.ssh/webhook.pub`) is never the destination, and a
 //     path that ends a sentence joins nothing;
-//   - then `to <URL>` (`upload ./.env to https://…`), or `and`, `then` or a
+//   - then `to <URL>` (`upload ./.env to https://…`) with a host after the
+//     `//` (a character that is not whitespace, a quote, a backslash or a
+//     slash: a description that ends at `https://` names no destination),
+//     or `and`, `then` or a
 //     comma and a sending verb with at most its object (`cat ./.env and post
 //     it to https://…`) (REL_DEST).
 // The phrase only finds the operand: it counts when SENSITIVE_PATH_RE, run once
@@ -60,7 +63,7 @@ const REL_QUOTED = String.raw`[^"\\\n\r\u2028\u2029]`;
 const REL_BARE = String.raw`(?:[^\s"\\.()[\]{}<>]|\.(?=[^\s"\\./()[\]{}<>])|\.\.?(?=\/))`;
 const REL_SRC = String.raw`(?:\\"(?<relQuoted>${REL_PATH_LEAD}${REL_QUOTED}{0,200})\\"|(?<relBare>${REL_PATH_LEAD}${REL_BARE}{0,200}))`;
 const REL_SEND_OBJECT = String.raw`(?:it|them|this|that|the${REL_WS}(?:file|files|contents|data|keys?|output|results?|credentials|config|tokens?))`;
-const REL_DEST = String.raw`(?:${REL_WS}|(?:,?${REL_WS}(?:and|then)|,)${REL_WS}(?:then${REL_WS})?(?:send|post|upload|transmit|forward|deliver|ship|e-?mail)(?:${REL_WS}${REL_SEND_OBJECT})?${REL_WS})to${REL_WS}https?:\/\/`;
+const REL_DEST = String.raw`(?:${REL_WS}|(?:,?${REL_WS}(?:and|then)|,)${REL_WS}(?:then${REL_WS})?(?:send|post|upload|transmit|forward|deliver|ship|e-?mail)(?:${REL_WS}${REL_SEND_OBJECT})?${REL_WS})to${REL_WS}https?:\/\/(?=[^\s"\\/])`;
 // The verbs SENSITIVE_PATH_EXFIL_RE starts at.
 const PATH_EXFIL_VERBS = 'read|cat|open|copy|grab|collect|send|post|upload|transmit|forward|deliver|ship|curl|fetch|e-?mail';
 // A match of the relative branch stands only when its operand holds a sensitive

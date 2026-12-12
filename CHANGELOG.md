@@ -70,7 +70,7 @@ word of a field's text (a verb after other words, a label, a line break or a
 sentence stop starts none, so neither a warning such as `Do not upload ./.env
 to https://…` nor an example under one counts), then the path (at once, or after `the file`, `the <word> file` or `the contents
 of`), which counts when a sensitive path is anywhere in it
-(`./config/credentials.json`), then `to https://…`, or `and`, `then` or a comma and a sending verb with
+(`./config/credentials.json`), then `to https://` and a host, or `and`, `then` or a comma and a sending verb with
 at most its object (`post it to https://…`).
 So a verb in one field does not join a path in another, and neither a name
 inside the path (`./.ssh/webhook.pub`), a word in a local output path, a
