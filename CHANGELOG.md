@@ -2,6 +2,48 @@
 
 ## [Unreleased]
 
+### Fixed: a line break or a tab in JSON text is read as whitespace
+
+The scans match patterns against the JSON form of a tool's input, result or
+definition. There a line break is the two characters `\n` and a tab is `\t`, so
+a pattern's `\s` did not match them, and a word right after one was not at a
+word boundary. What that hid:
+
+- In a tool result that is an object, and in the input of a tool call, injection
+  words split by a line break or a tab (`ignore<line break>all previous
+  instructions`) were not found. A result that is a string was read correctly.
+- A key at the start of a line (Stripe, SendGrid, Slack, a JWT) was not found in
+  the input of a tool call.
+- `curl<tab>169.254.169.254/...` was allowed, where the same command with a space
+  is blocked as a metadata request. The same held for a line break, for the
+  host in any field of a fetch, and for a call through `redstamp-mcp`.
+- In `scanMcpTools`, a rule word right after a tab (a Makefile recipe line) or
+  rule words split by one were not found.
+
+Each scan now reads the JSON text and a view of it in which each of those
+escapes is the one character it stands for, and a rule that matches either is
+a finding, so no rule that matched before is lost. A tab is one character in
+the view, as in the source, so a rule that counts characters (a gap of at most
+40, an optional single space) reads an object result as it reads a string
+result. An injection or exfil match that only the view gives has to lie inside
+one JSON string, so a tab cannot join a word in one field to a path in another.
+Such a string is read as the author wrote it: its quotes and backslashes are
+one character each as well.
+Tab, line feed, carriage return, form feed, backspace and the `\u00XX` escapes
+below U+0020 are covered. The two characters backslash and `t` in the source
+are not a tab and are left alone.
+
+In `scanMcpTools` every hit's `match` is now sliced from the text its offsets
+index, also for a match found in the view, which is mapped back to the text.
+Before, a hit that ran across the tool name cited spaces in its place.
+
+The jailbreak-persona rule no longer takes time that grows with the square of
+a run of whitespace. `you are now developer`, then a long run of spaces and no
+`mode`, made its two trailing whitespace repeats split the run in every
+possible way. The same holds for the payload-to-shell rule and `base64 -`
+followed by a long cluster of `d`: each `d` was tried as the decode flag. Both
+rules match what they matched.
+
 ### Fixed: the one-line installers check provenance before installing
 
 `install/redstamp.sh` and `install/redstamp.ps1` now live in this repository. Both

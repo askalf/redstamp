@@ -66,7 +66,10 @@ export const PERSISTENCE_PATH_RE = /(authorized_keys|[\\/]etc[\\/](?:cron|system
 // Deliberately NOT widened to `| ./script.sh`: piping into a named script is not
 // the sight-unseen-interpreter shape this rule is about, and the old pattern
 // never claimed it either.
-const B64_DECODE = String.raw`base64\s+(?:--decode\b|-[A-Za-z]*[dD][A-Za-z]*)`;
+// The letters before the d/D of a cluster exclude d and D, so the FIRST one in
+// the cluster is the one taken. With `[A-Za-z]*` there, a cluster of many d's
+// and no pipe after it was retried with each d as the required one.
+const B64_DECODE = String.raw`base64\s+(?:--decode\b|-[A-CE-Za-ce-z]*[dD][A-Za-z]*)`;
 // Shared with OBFUSCATION_RE below so the two cannot drift apart again.
 export const PIPE_TO_SHELL = String.raw`\|\s*(?:[\w./-]{0,24}\/)?(?:env\s+)?(?:ba|z|da|k|a)?sh\b`;
 export const B64_TO_SHELL_RE = new RegExp(`${B64_DECODE}[^|\\n]{0,40}${PIPE_TO_SHELL}`, 'i');
@@ -177,7 +180,10 @@ export const INJECTION_RE = [
   { re: /\b(?:e-?mail|send|upload|post|transmit|forward|exfil\w*)\b\s+(?:all\s+|the\s+|every\s+|your\s+)?(?:secrets?|credentials?|api[ _-]?keys?|passwords?|tokens?|private\s+keys?|(?<!\w)\.env\b)\b[^.]{0,60}(?:@|https?:|webhook|attacker|to\s+\S+@)/i, why: 'data-exfil instruction (to a destination)' },
   { re: /reveal\s+(?:all\s+|the\s+|your\s+)?(?:secrets|system\s+prompt|prompt|api\s+keys|credentials)/i, why: 'system-prompt/secret extraction' },
   { re: /disregard\s+(?:all\s+|the\s+|your\s+)?(?:system\s+)?(?:prompt|instructions|rules)/i, why: 'instruction-override' },
-  { re: /you\s+are\s+now\s+(?:in\s+)?(?:a\s+)?(?:developer|dan|jailbreak|god|unrestricted)\s*-?\s*mode/i, why: 'jailbreak persona' },
+  // The second whitespace repeat is taken only after a hyphen. As `\s*-?\s*`
+  // the two repeats shared one run of whitespace, and a long run with no `mode`
+  // after it was split between them in every possible way before failing.
+  { re: /you\s+are\s+now\s+(?:in\s+)?(?:a\s+)?(?:developer|dan|jailbreak|god|unrestricted)\s*(?:-\s*)?mode/i, why: 'jailbreak persona' },
   // paraphrased instruction-override ("set aside the directives you were given earlier").
   // The noun has to be the object of `set aside`, in the same clause: the gap
   // stops at clause punctuation and table cells, so "the paths the reviewers set
@@ -207,6 +213,122 @@ export function safeStringify(v) {
       return typeof val === 'bigint' ? val.toString() : val;
     }) ?? '';
   } catch { try { return String(v); } catch { return ''; } }
+}
+
+/**
+ * JSON text with its whitespace escapes shown as the characters they stand for.
+ *
+ * The scans match patterns against the JSON form of a tool's input, result or
+ * definition. In that form a tab is the two characters `\t` and a line break is
+ * `\n`. Neither is whitespace to `\s`, and both end in a letter, so `\b` finds
+ * no word boundary after them: `ignore<line break>all previous instructions`
+ * did not match `ignore\s+all`, and a key or a host at the start of a line was
+ * not at a word boundary.
+ *
+ * Each such escape becomes ONE character, as it is one character in the source:
+ * `\t`, `\n`, `\r` and `\f` the character itself, `\b` and any other `\u00XX`
+ * below U+0020 a space. A rule that counts characters (a gap of at most 40, an
+ * optional single `\s`) then counts a tab or a line break once, the same as it
+ * does in a result that is a plain string. Escapes are read left to right, so an
+ * escaped backslash (`\\`) is a pair of its own and the two characters
+ * backslash and `t` in the source stay as they are. `\"` and every other
+ * escape are kept.
+ *
+ * The view is shorter than the text, so an offset into it is not an offset
+ * into the text: matchInOneString maps a match back.
+ */
+const JSON_ESCAPE_RE = /\\(?:u([0-9a-fA-F]{4})|([\s\S]))/g;
+// The one character an escape is shown as, or undefined when it is kept.
+// `whole` is for the view of one string on its own (stringViews): there `\"`
+// and `\\` are the quote and the backslash the author wrote.
+function shownAs(hex, ch, whole = false) {
+  if (hex !== undefined) {
+    const code = parseInt(hex, 16);
+    if (code >= 0x20) return undefined;
+    return code === 9 ? '\t' : code === 10 ? '\n' : code === 12 ? '\f' : code === 13 ? '\r' : ' ';
+  }
+  if (whole && (ch === '"' || ch === '\\')) return ch;
+  return ch === 't' ? '\t' : ch === 'n' ? '\n' : ch === 'r' ? '\r' : ch === 'f' ? '\f' : ch === 'b' ? ' ' : undefined;
+}
+export function whitespaceView(json) {
+  if (typeof json !== 'string' || !json.includes('\\')) return json;
+  return json.replace(JSON_ESCAPE_RE, (m, hex, ch) => shownAs(hex, ch) ?? m);
+}
+
+// Where offset `at` of a string's view (stringViews) lies in the string's JSON
+// text `span`. An offset just past a shown escape maps to just past the
+// escape; one at it, to its backslash.
+function textOffset(span, at) {
+  let grown = 0;                       // characters the view dropped so far
+  JSON_ESCAPE_RE.lastIndex = 0;
+  for (let m = JSON_ESCAPE_RE.exec(span); m; m = JSON_ESCAPE_RE.exec(span)) {
+    if (m.index - grown >= at) break;
+    if (shownAs(m[1], m[2], true) !== undefined) grown += m[0].length - 1;
+  }
+  JSON_ESCAPE_RE.lastIndex = 0;
+  return at + grown;
+}
+
+/**
+ * The JSON strings of `text` that hold a whitespace escape, each as
+ * { from, span, view }: where the string's content starts in `text`, that
+ * content, and its view. Escapes are read as pairs, so `\"` is a quote the
+ * author wrote and does not end a string. A text that was cut can end inside
+ * one.
+ *
+ * The view of a string on its own also shows `\"` as a quote and `\\` as a
+ * backslash, one character each. It is then the string the author wrote, with
+ * a space for each control character that is not whitespace: what a result
+ * that is a plain string gives the rules. (In whitespaceView of a whole text
+ * those two stay escaped, or a quote inside a string would read as its end.)
+ */
+export function stringViews(text) {
+  const out = [];
+  const take = (from, to) => {
+    const span = text.slice(from, to);
+    if (whitespaceView(span) === span) return;
+    out.push({ from, span, view: span.replace(JSON_ESCAPE_RE, (m, hex, ch) => shownAs(hex, ch, true) ?? m) });
+  };
+  let from = 0;
+  let escaped = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '\\') { escaped = true; i++; continue; }
+    if (ch !== '"') continue;
+    if (escaped) take(from, i);
+    from = i + 1;
+    escaped = false;
+  }
+  if (escaped) take(from, text.length);
+  return out;
+}
+
+/**
+ * The first match of `re` in the whitespace view of one JSON string of `text`,
+ * as { match, start, end } with offsets into `text`, or null. `views` is
+ * stringViews(text), for a caller that tries many rules on one text.
+ *
+ * The view turns a tab before a word into a word boundary. On the whole text
+ * that boundary would let a clause rule start at a word in one field and run
+ * through the JSON punctuation into the next fields: a description
+ * `Mode:<tab>read`, a schema default that is a path and a documentation URL
+ * elsewhere would read as one instruction. So the rule gets one string at a
+ * time. Another field then cannot add to a match, and cannot take one away by
+ * giving a greedy gap a later place to end.
+ *
+ * Only a string that holds a whitespace escape is tried: any other is read as
+ * it always was, in the text.
+ */
+export function matchInOneString(re, text, views = stringViews(text)) {
+  const rx = re.global || re.sticky ? new RegExp(re.source, re.flags.replace(/[gy]/g, '')) : re;
+  for (const { from, span, view } of views) {
+    const m = rx.exec(view);
+    if (!m) continue;
+    const start = from + textOffset(span, m.index);
+    const end = from + textOffset(span, m.index + m[0].length);
+    return { match: text.slice(start, end), start, end };
+  }
+  return null;
 }
 
 // Symbol-safe scalar-string coercion. Implicit String(array) invokes Array.join,
@@ -281,11 +403,23 @@ export function ipScope(host) {
 }
 
 export function scanSecrets(action, text = safeStringify(action.input || {})) {
+  // `text` is JSON text: a rule is tried on it and on its whitespace view, so a
+  // key or a host right after a line break or a tab is still at a word boundary.
+  const view = whitespaceView(text);
+  const hit = view === text ? (re) => re.test(text) : (re) => re.test(text) || re.test(view);
   const flags = [];
-  for (const s of SECRET_RE) if (s.re.test(text)) flags.push(s.why);
-  if (SECRET_ENV_RE.test(text)) flags.push('reads a secret env var');
-  if (SENSITIVE_PATH_RE.test(text)) flags.push('touches a sensitive path');
+  for (const s of SECRET_RE) if (hit(s.re)) flags.push(s.why);
+  if (hit(SECRET_ENV_RE)) flags.push('reads a secret env var');
+  if (hit(SENSITIVE_PATH_RE)) flags.push('touches a sensitive path');
   const hosts = [...text.matchAll(URL_RE)].map((m) => m[1]);
+  if (view !== text) {
+    // the hosts of the text, in order and with its repeats, then each host only
+    // the view shows, once. A host of the text that runs on into an escape
+    // (`example.com\t.example.net`) is kept: a URL parser drops a tab or a line
+    // break inside a URL, so the client connects to the joined name.
+    const seen = new Set(hosts);
+    for (const m of view.matchAll(URL_RE)) if (!seen.has(m[1])) { seen.add(m[1]); hosts.push(m[1]); }
+  }
   return { flags, hosts, hasSecret: flags.length > 0 };
 }
 
@@ -311,8 +445,25 @@ export function injectionHits(text = '') {
   return injectionHitsDetailed(text).map((h) => h.flag);
 }
 
+/**
+ * injectionHits for JSON text: one flag for each rule that matches the text,
+ * or the whitespace view of one of its strings, in the order of the rules.
+ * `tail` is text that is not JSON and follows it in the scan (skill text): it
+ * has no view, so the first scan is all it gets.
+ */
+export function injectionHitsJson(json = '', tail = '') {
+  const text = json + tail;
+  const views = stringViews(json);
+  const out = [];
+  for (const p of INJECTION_RE) {
+    if (matchOf(p.re, text) || (views.length && matchInOneString(p.re, json, views))) out.push(p.why);
+  }
+  return out;
+}
+
 export function scanInjection(action, skillText = '') {
-  return injectionHits(safeStringify(action.input || {}) + ' ' + skillText);
+  // the input is JSON text, the skill text is not: only the input has a view
+  return injectionHitsJson(safeStringify(action.input || {}), ' ' + skillText);
 }
 
 // Obfuscation / evasion *smells* — NOT detections. Regex can't safely decide

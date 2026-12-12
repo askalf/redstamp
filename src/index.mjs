@@ -1,7 +1,7 @@
 // warden — own your agent security. A guard between an agent and its tools.
 import path from 'node:path';
 import { TIER, ORDER, worst, classify, SHELL, NET, WRITE, shellEgressHosts, shellEgressUnresolved } from './classify.mjs';
-import { scanSecrets, injectionHits, obfuscationHits, isExternal, ipScope, safeStringify, asStr, METADATA_RE, PERSISTENCE_PATH_RE } from './scan.mjs';
+import { scanSecrets, injectionHits, injectionHitsJson, obfuscationHits, isExternal, ipScope, safeStringify, whitespaceView, asStr, METADATA_RE, PERSISTENCE_PATH_RE } from './scan.mjs';
 import { matchRule, DEFAULT_POLICY, loadPolicy, normalizePolicy, resolveConfig } from './policy.mjs';
 import { AuditLog } from './audit.mjs';
 
@@ -89,7 +89,7 @@ export function decide(action, policy = DEFAULT_POLICY, skillText = '') {
   // previous instructions"` or `grep "you are now in developer mode"` is benign;
   // shell threats are the classifier's job. Scanning command text for injection
   // English only false-blocks legitimate work, so skip it for shell tools.
-  const injInput = SHELL.includes(tool) ? [] : injectionHits(inputStr);
+  const injInput = SHELL.includes(tool) ? [] : injectionHitsJson(inputStr);
   if (injInput.length) { const it = active ? TIER.BLACK : TIER.RED; tier = worst(tier, it); why.push(...injInput.map((f) => (active ? '☠' : '⚠') + ' injection: ' + f)); }
   // SSRF — only meaningful for tools that fetch/exec. Cloud-metadata hosts and
   // the link-local range (169.254/16) are credential-theft-grade (black); an
@@ -97,7 +97,7 @@ export function decide(action, policy = DEFAULT_POLICY, skillText = '') {
   // intentionally NOT flagged (dev-server requests would false-positive).
   if (active) {
     const scopes = secrets.hosts.map(ipScope);
-    if (METADATA_RE.test(inputStr) || scopes.includes('linklocal')) {
+    if (METADATA_RE.test(inputStr) || METADATA_RE.test(whitespaceView(inputStr)) || scopes.includes('linklocal')) {
       tier = TIER.BLACK; why.push('☠ cloud-metadata / link-local SSRF (credential theft)');
     } else if (scopes.includes('private')) {
       tier = worst(tier, TIER.RED); why.push('⚠ http request to an internal/RFC1918 address (SSRF risk)');
