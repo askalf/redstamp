@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-12
+
 ### Fixed: a relative-path transfer to a bare `https://` is a mention
 
 0.10.0's rule for a sensitive path written after `./` or `../` in a tool's
