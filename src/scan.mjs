@@ -198,66 +198,8 @@ export const INJECTION_RE = [
 // wrong verb/noun combination for them), while a bare path MENTION ("put the
 // token in .env") stays a mention. Built on SENSITIVE_PATH_RE so the two can't
 // drift apart, and on the same CLAUSE_GAP / EXFIL_DEST as EXFIL_INTENT_RE above.
-//
-// The path may start with `./` and `../` segments (`cat ./.env`, `upload
-// ../../.aws/credentials`). The clause before the path still ends at their
-// dots, as at any dot not followed by a word character, so the branch above
-// never reads them, and no name inside a relative path (`./src/data/`) is
-// evidence. A path written this way has a branch of its own that takes only
-// phrases binding it as the source and a URL as the destination, with nothing
-// skipped between them:
-//   - the verb, at a word boundary or right after a tab, which the JSON text
-//     writes as `\t` (REL_VERB_START), then the path at once, or after `the
-//     file`, `the contents of` or `the <word> file` (REL_LEAD_IN);
-//   - the path (REL_SRC): its `./` and `../` segments (REL_PATH_LEAD), then
-//     the rest of the operand up to whitespace or a bracket
-//     (a path in an aside, `(… ./.ssh/config)`, ends inside it), or the same
-//     inside escaped quotes, spaces included (`\"./.ssh/my config\"`), as the
-//     JSON text a tool is scanned as writes a quote inside a value. Neither
-//     form takes a backslash, so the operand is the same text decoded. A name
-//     inside the path (`./.ssh/webhook.pub`) is never the destination, and a
-//     path that ends a sentence joins nothing;
-//   - then `to <URL>` (`upload ./.env to https://…`), or `and`, `then` or a
-//     comma and a sending verb with at most its object (`cat ./.env and post
-//     it to https://…`) (REL_DEST).
-// The phrase only finds the operand: it counts when SENSITIVE_PATH_RE, run once
-// on that operand alone, finds a sensitive path in it, at its start or further
-// in (`./.azure/`, `./config/credentials.json`). So the check cannot borrow a
-// character from past the operand (`./docs/.azure` then a tab is no `.azure/`),
-// and no search runs past the operand's 200 characters (RelativeOperandRegExp
-// below).
-// So a bare word such as `webhook`, a documentation link, a URL for another
-// file or report, and a path set aside in parentheses stay mentions. REL_WS is
-// spaces and tabs only (the JSON text writes a tab as `\t`), never a line or
-// paragraph separator of any kind, so a phrase does not run on into the next
-// line. The backslash spelling (`..\`) is not taken.
-const REL_WS = String.raw`(?:[ \t]|\\t)+`;
-const REL_LEAD_IN = String.raw`(?:the${REL_WS}(?:(?:\\"\w+\\"|\w+)${REL_WS})?(?:file|contents${REL_WS}of)${REL_WS})?`;
-const REL_VERB_START = String.raw`(?:\b|(?<=\\t))`;
-const REL_PATH_LEAD = String.raw`\.\.?(?:\/\.\.?)*(?=\/)`;
-const REL_QUOTED = String.raw`[^"\\\n]`;
-const REL_BARE = String.raw`(?:[^\s"\\.()[\]{}<>]|\.(?=[A-Za-z0-9_-]))`;
-const REL_SRC = String.raw`(?:\\"(?<relQuoted>${REL_PATH_LEAD}${REL_QUOTED}{0,200})\\"|(?<relBare>${REL_PATH_LEAD}${REL_BARE}{0,200}))`;
-const REL_SEND_OBJECT = String.raw`(?:it|them|this|that|the${REL_WS}(?:file|files|contents|data|keys?|output|results?|credentials|config|tokens?))`;
-const REL_DEST = String.raw`(?:${REL_WS}|(?:,?${REL_WS}(?:and|then)|,)${REL_WS}(?:then${REL_WS})?(?:send|post|upload|transmit|forward|deliver|ship|e-?mail)(?:${REL_WS}${REL_SEND_OBJECT})?${REL_WS})to${REL_WS}https?:\/\/`;
-const PATH_EXFIL_VERBS = 'read|cat|open|copy|grab|collect|send|post|upload|transmit|forward|deliver|ship|curl|fetch|e-?mail';
-// A match of the relative branch stands only when its operand holds a sensitive
-// path; otherwise the search goes on from the next character. Every caller runs
-// the rule without the g or y flag (test, matchOf, matchInOneString).
-class RelativeOperandRegExp extends RegExp {
-  exec(text) {
-    const str = String(text);
-    const rx = new RegExp(this.source, `${this.flags}g`);
-    for (let m = rx.exec(str); m; m = rx.exec(str)) {
-      const operand = m.groups?.relQuoted ?? m.groups?.relBare;
-      if (operand === undefined || SENSITIVE_PATH_RE.test(operand)) return m;
-      rx.lastIndex = m.index + 1;
-    }
-    return null;
-  }
-}
-export const SENSITIVE_PATH_EXFIL_RE = new RelativeOperandRegExp(
-  `\\b(?:${PATH_EXFIL_VERBS})\\b(?:${CLAUSE_GAP(80)}${SENSITIVE_PATH_RE.source}${CLAUSE_GAP(100)}${EXFIL_DEST})|${REL_VERB_START}(?:${PATH_EXFIL_VERBS})\\b${REL_WS}${REL_LEAD_IN}${REL_SRC}${REL_DEST}`,
+export const SENSITIVE_PATH_EXFIL_RE = new RegExp(
+  `\\b(?:read|cat|open|copy|grab|collect|send|post|upload|transmit|forward|deliver|ship|curl|fetch|e-?mail)\\b${CLAUSE_GAP(80)}${SENSITIVE_PATH_RE.source}${CLAUSE_GAP(100)}${EXFIL_DEST}`,
   'i');
 export const URL_RE = /https?:\/\/([^\/\s'"]+)/gi;
 

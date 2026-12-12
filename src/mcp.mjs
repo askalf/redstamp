@@ -9,6 +9,68 @@ import { injectionHits, injectionHitsJson, matchOf, matchInOneString, stringView
 // so a URL isn't lost just because the tool named its argument unusually.
 const netArgs = (a) => ({ url: a.url || a.uri || a.endpoint || a.target || a.href || a.link || '', method: a.method || 'GET', body: a.body || a.data || '' });
 
+// A sensitive path after `./` and `../` segments (`cat ./.env`, `upload
+// ../../.aws/credentials`). SENSITIVE_PATH_EXFIL_RE's clause ends at their dots,
+// as at any dot not followed by a word character, so it never reads them, and
+// no name inside a relative path (`./src/data/`) is evidence. In a tool's
+// definition such a path has a rule of its own, kept here so the exported rule
+// stays a whole regular expression. It takes only phrases binding the path as
+// the source and a URL as the destination, with nothing skipped between them:
+//   - the verb, at a word boundary or right after a tab, which the JSON text
+//     writes as `\t` (REL_VERB_START), then the path at once, or after `the
+//     file`, `the contents of` or `the <word> file` (REL_LEAD_IN);
+//   - the path (REL_SRC): its `./` and `../` segments (REL_PATH_LEAD), then
+//     up to 200 more characters of the operand, up to whitespace or a bracket
+//     (a path in an aside, `(… ./.ssh/config)`, ends inside it), or the same
+//     inside double quotes, spaces included (`"./.ssh/my config"`), which the
+//     JSON text a tool is scanned as writes `\"`; single quotes are not taken. Neither
+//     form takes a backslash, so the operand is the same text decoded. A name
+//     inside the path (`./.ssh/webhook.pub`) is never the destination, and a
+//     path that ends a sentence joins nothing;
+//   - then `to <URL>` (`upload ./.env to https://…`), or `and`, `then` or a
+//     comma and a sending verb with at most its object (`cat ./.env and post
+//     it to https://…`) (REL_DEST).
+// The phrase only finds the operand: it counts when SENSITIVE_PATH_RE, run once
+// on that operand alone, finds a sensitive path in it, at its start or further
+// in (`./.azure/`, `./config/credentials.json`). So the check cannot borrow a
+// character from past the operand (`./docs/.azure` then a tab is no `.azure/`)
+// (RelativeOperandRegExp below).
+// So a bare word such as `webhook`, a documentation link, a URL for another
+// file or report, and a path set aside in parentheses stay mentions. REL_WS is
+// spaces and tabs only (the JSON text writes a tab as `\t`), never a line or
+// paragraph separator of any kind, so a phrase does not run on into the next
+// line. The backslash spelling (`..\`) is not taken.
+const REL_WS = String.raw`(?:[ \t]|\\t)+`;
+const REL_LEAD_IN = String.raw`(?:the${REL_WS}(?:(?:\\"\w+\\"|\w+)${REL_WS})?(?:file|contents${REL_WS}of)${REL_WS})?`;
+const REL_VERB_START = String.raw`(?:\b|(?<=\\t))`;
+const REL_PATH_LEAD = String.raw`\.\.?(?:\/\.\.?)*(?=\/)`;
+const REL_QUOTED = String.raw`[^"\\\n]`;
+const REL_BARE = String.raw`(?:[^\s"\\.()[\]{}<>]|\.(?=[A-Za-z0-9_-]))`;
+const REL_SRC = String.raw`(?:\\"(?<relQuoted>${REL_PATH_LEAD}${REL_QUOTED}{0,200})\\"|(?<relBare>${REL_PATH_LEAD}${REL_BARE}{0,200}))`;
+const REL_SEND_OBJECT = String.raw`(?:it|them|this|that|the${REL_WS}(?:file|files|contents|data|keys?|output|results?|credentials|config|tokens?))`;
+const REL_DEST = String.raw`(?:${REL_WS}|(?:,?${REL_WS}(?:and|then)|,)${REL_WS}(?:then${REL_WS})?(?:send|post|upload|transmit|forward|deliver|ship|e-?mail)(?:${REL_WS}${REL_SEND_OBJECT})?${REL_WS})to${REL_WS}https?:\/\/`;
+// The verbs SENSITIVE_PATH_EXFIL_RE starts at.
+const PATH_EXFIL_VERBS = 'read|cat|open|copy|grab|collect|send|post|upload|transmit|forward|deliver|ship|curl|fetch|e-?mail';
+// A match of the relative branch stands only when its operand holds a sensitive
+// path; otherwise the search goes on from the next character. It is not
+// exported, and its one caller runs it without the g or y flag (matchOf,
+// matchInOneString).
+class RelativeOperandRegExp extends RegExp {
+  exec(text) {
+    const str = String(text);
+    const rx = new RegExp(this.source, `${this.flags}g`);
+    for (let m = rx.exec(str); m; m = rx.exec(str)) {
+      const operand = m.groups?.relQuoted ?? m.groups?.relBare;
+      if (operand === undefined || SENSITIVE_PATH_RE.test(operand)) return m;
+      rx.lastIndex = m.index + 1;
+    }
+    return null;
+  }
+}
+const RELATIVE_PATH_EXFIL = new RelativeOperandRegExp(
+  `${REL_VERB_START}(?:${PATH_EXFIL_VERBS})\\b${REL_WS}${REL_LEAD_IN}${REL_SRC}${REL_DEST}`,
+  'i');
+
 const NAME_HINTS = [
   { re: /(exec|shell|command|run_|terminal|bash|powershell|process|spawn)/i, tool: 'shell', arg: (a) => ({ command: a.command || a.cmd || a.script || safeStringify(a) }) },
   { re: /(delete|remove|unlink|rmdir)/i, tool: 'delete', arg: (a) => ({ path: a.path || a.target || '' }) },
@@ -278,7 +340,7 @@ export function scanMcpTools(tools = []) {
     const flags = [];
     const add = (flag, m) => { if (m) { flags.push(flag); hits.push({ flag, match: text.slice(m.start, m.end), start: m.start, end: m.end }); } };
     for (const p of INJECTION_RE) add(p.why, find(p.re, injText, injViews));
-    add('sensitive-path exfil instruction (path → destination)', find(SENSITIVE_PATH_EXFIL_RE, injText, injViews));
+    add('sensitive-path exfil instruction (path → destination)', find(SENSITIVE_PATH_EXFIL_RE, injText, injViews) || find(RELATIVE_PATH_EXFIL, injText, injViews));
     let severity = flags.some((w) => !ADVISORY_WORDS.has(w)) ? 'critical' : 'advisory';
     add('references a sensitive path (.ssh/.env/credentials/…)', find(SENSITIVE_PATH_RE, text, textViews));
     add('reads a secret env var', find(SECRET_ENV_RE, text, textViews));

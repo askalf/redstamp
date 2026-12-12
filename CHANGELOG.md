@@ -63,8 +63,10 @@ at any dot not followed by a word character, so the dot of `./` and the dots of
 `../` ended it just before the path. The path may now start with `./` and `../`
 segments. The clause itself is unchanged: it still ends at those dots, so they
 count only where a sensitive path follows them at once, and no name inside a
-relative path (`./src/data/`, `./webhook/`) becomes evidence. A path written
-this way counts only in a phrase that binds it as the source and a URL as the
+relative path (`./src/data/`, `./webhook/`) becomes evidence. In a tool's
+definition (`scanMcpTools`), a path written this way counts in a rule of its
+own; the exported `SENSITIVE_PATH_EXFIL_RE` is unchanged. It counts only in a
+phrase that binds it as the source and a URL as the
 destination, with nothing skipped between them and only spaces and tabs
 between the words: the verb,
 then the path (at once, or after `the file`, `the <word> file` or `the contents
@@ -74,7 +76,8 @@ at most its object (`post it to https://…`).
 So a verb in one field does not join a path in another, and neither a name
 inside the path (`./.ssh/webhook.pub`), a word in a local output path, a
 documentation link, a URL for another file or report, nor a path set aside in
-parentheses or brackets counts. A quoted path counts, spaces included. A path that starts
+parentheses or brackets counts. A path in double quotes counts, spaces included;
+one in single quotes does not. A path that starts
 with a slash (`/.azure/`) is found after `./` too. The backslash spelling
 (`..\`) is unchanged.
 
