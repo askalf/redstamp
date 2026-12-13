@@ -148,9 +148,7 @@ More wiring recipes: [INTEGRATING.md](INTEGRATING.md).
 
 ## The agent-security stack
 
-Three composable layers, one defense: **redstamp contains the call** *(you are here)* · **[truecopy](https://github.com/askalf/truecopy)** vets the tool · **[plumbline](https://github.com/askalf/plumbline)** watches the whole trajectory.
-
-**Related:** **[plumbline](https://github.com/askalf/plumbline)**: own your agent trajectory: out-of-band, read-only monitoring of the whole action sequence against the declared job. It sits *above* the three in-path layers and never blocks an action; it catches escapes assembled from individually-authorized steps.
+Two composable layers, one defense: **redstamp contains the call** *(you are here)* · **[truecopy](https://github.com/askalf/truecopy)** vets the tool.
 
 ## Contributing
 
