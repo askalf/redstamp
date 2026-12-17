@@ -3,7 +3,7 @@
 > [!IMPORTANT]
 > **Not distributed on npm, and won't be.** `@askalf/redstamp` on the registry is a deprecated pointer stub that throws on import: npm's automated content scan reads redstamp's detection-signature corpus as malware, and an allowlist review was declined. We won't obfuscate or split those signatures to pass a scanner — that's detection evasion, and it would destroy the plain-source auditability that makes a security tool worth trusting.
 
-Install from the Sigstore-signed GitHub release — **verify provenance first**, then install globally so the `redstamp`, `redstamp-hook`, `redstamp-mcp`, and `redstamp-serve` CLIs land on your PATH:
+Install from the Sigstore-signed GitHub release — **verify provenance first**, then install globally so the `redstamp`, `redstamp-hook`, `redstamp-mcp`, and `redstamp-serve` CLIs land on your PATH. redstamp needs Node.js 20 or later:
 
 ```sh
 gh release download --repo askalf/redstamp --pattern 'redstamp.tgz*'
