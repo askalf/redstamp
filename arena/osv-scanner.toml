@@ -407,6 +407,20 @@ transformers 5.9.0, a major bump llm-guard 0.3.16 does not accept. Clears when
 llm-guard bumps its transformers pin; re-check on the ignoreUntil date.
 """
 
+[[IgnoredVulns]]
+id = "GHSA-p9cj-vqc4-6qf6"
+ignoreUntil = 2027-02-16
+reason = """
+transformers 4.51.3 in the LLM Guard closure. Not bumpable: llm-guard
+0.3.16 pins transformers==4.51.3 exactly, so any other version is a different
+tool than the one under test. The serve command does not enforce its model pin,
+so a client that can reach the server can load any model (CVE-2026-145808). The
+arena never starts that server: the adapter builds PromptInjection and Secrets
+in its own process and runs scan_prompt over a fixed corpus. Patched in
+transformers 5.25.0, a major bump llm-guard 0.3.16 does not accept. Clears
+when llm-guard bumps its transformers pin; re-check on the ignoreUntil date.
+"""
+
 # ── json-repair ─────────────────────────────────────────────────────
 [[IgnoredVulns]]
 id = "GHSA-xf7x-x43h-rpqh"
